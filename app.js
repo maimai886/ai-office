@@ -15,8 +15,9 @@ const { jwtSecretKey } = require('./config/jwtSecretKey');
 // 接口
 const userRouter = require('./router/user');
 const courseRouter = require('./router/course');
-const musicTabRouter = require('./router/A/A02/musicTab')
 const bookInfoRouter = require('./router/BookSystem/Page02/bookInfo')
+const purchaseInfoRouter = require('./router/BookSystem/Page04/purchaseInfo')
+const sellInfoRouter = require('./router/BookSystem/Page05/sellInfo')
 
 //錯誤中間件
 const joi = require('joi');
@@ -46,13 +47,15 @@ app.use((err, req, res, next) => {
 app.use('/api/v1/user', userRouter);
 app.use('/api/v1/course', courseRouter);
 
-//A02
-app.use('/api/v1/musicTab', musicTabRouter);
-
 /**
  * BookSystem
  */
+//Page02
 app.use('/api/v1/book', bookInfoRouter);
+//Page04
+app.use('/api/v1/purchase', purchaseInfoRouter);
+//Page05
+app.use('/api/v1/sell', sellInfoRouter);
 
 app.listen(3000, () => {
   console.log('啟動服務在:http://127.0.0.1:3000');

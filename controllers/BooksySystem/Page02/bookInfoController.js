@@ -17,7 +17,7 @@ exports.bookInfo = (req, res) => {
             return res.send({ code: 1, message: err.message });
         }
 
-        console.log('******     musicTabInfo sucess end    ******');
+        console.log('******     bookInfo sucess end    ******');
         res.send({
 
             code: 0,
