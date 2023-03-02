@@ -14,7 +14,6 @@ const { jwtSecretKey } = require('./config/jwtSecretKey');
 
 // 接口
 const userRouter = require('./router/user');
-const courseRouter = require('./router/course');
 const bookInfoRouter = require('./router/BookSystem/Page02/bookInfo')
 const purchaseInfoRouter = require('./router/BookSystem/Page04/purchaseInfo')
 const sellInfoRouter = require('./router/BookSystem/Page05/sellInfo')
@@ -45,7 +44,6 @@ app.use((err, req, res, next) => {
 });
 //配置接口
 app.use('/api/v1/user', userRouter);
-app.use('/api/v1/course', courseRouter);
 
 /**
  * BookSystem
