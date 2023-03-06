@@ -29,6 +29,7 @@ app.use(
     path: ['/api/v1/user/login', '/api/v1/user/register'],
   })
 );
+
 app.use((err, req, res, next) => {
   if (err instanceof joi.ValidationError) {
     return res.send({ code: 1, message: err.message });
@@ -42,14 +43,16 @@ app.use((err, req, res, next) => {
   }
   res.send({ code: 1, message: err.message });
 });
-//配置接口
-app.use('/api/v1/user', userRouter);
+
+
 
 /**
  * BookSystem
  */
 //Page02
 app.use('/api/v1/book', bookInfoRouter);
+//Page03
+app.use('/api/v1/user', userRouter);
 //Page04
 app.use('/api/v1/purchase', purchaseInfoRouter);
 //Page05

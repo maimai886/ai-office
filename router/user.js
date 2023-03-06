@@ -14,7 +14,7 @@ router.post('/login', expressJoi(Check.loginCheck), userController.loginControll
 /**
  * ユーザー資料
  */
-router.get('/userInfo', userController.userInfoController);
+router.post('/userInfo', userController.userInfoController);
 /**
  * item訊息
  */

@@ -132,7 +132,7 @@ exports.userInfoController = (req, res) => {
 
   console.log('*****  userInfo  end   *****');
 
-  res.send({ code: 0, data: { action: 'userInfo', name: userInfo.name, headImg: userInfo.head_img } });
+  res.send({ code: 0, data: { action: 'userInfo', userName: userInfo.user_name, mail: userInfo.mail, headImg: userInfo.head_img } });
 
 };
 
