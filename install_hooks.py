@@ -5,6 +5,7 @@
 """
 import json
 import os
+import shlex
 import shutil
 import sys
 
@@ -15,7 +16,7 @@ EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
 
 
 def ours(entry):
-    return any(h.get("command", "").endswith("ai-office/hooks/report.py") for h in entry.get("hooks", []))
+    return any("ai-office/hooks/report.py" in h.get("command", "") for h in entry.get("hooks", []))
 
 
 def main():
@@ -26,7 +27,7 @@ def main():
     for ev in EVENTS:
         entries = [e for e in hooks.get(ev, []) if not ours(e)]
         if not remove:
-            entry = {"hooks": [{"type": "command", "command": "/usr/bin/python3 " + REPORT, "timeout": 3}]}
+            entry = {"hooks": [{"type": "command", "command": "/usr/bin/python3 " + shlex.quote(REPORT), "timeout": 3}]}
             if ev in ("PreToolUse", "PostToolUse"):
                 entry["matcher"] = "*"
             entries.append(entry)
