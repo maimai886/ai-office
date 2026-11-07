@@ -1,0 +1,201 @@
+// Package board 是任務清單：工作區 board/ 底下一個任務一個 Markdown 檔。
+package board
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/maimai886/ai-office/internal/front"
+)
+
+const (
+	Todo      = "todo"
+	Doing     = "doing"
+	Review    = "review"
+	NeedsBoss = "needs-boss"
+	Blocked   = "blocked"
+	Failed    = "failed"
+	Done      = "done"
+)
+
+// StatusText 是畫面和指令輸出用的中文狀態。
+var StatusText = map[string]string{
+	Todo: "待派", Doing: "執行中", Review: "移交中", NeedsBoss: "待決策",
+	Blocked: "受阻", Failed: "失敗", Done: "完成",
+}
+
+type Task struct {
+	ID         string
+	Title      string
+	Project    string
+	Role       string
+	Engine     string
+	Status     string
+	Then       []string
+	After      []string
+	Parent     string
+	Chain      string
+	Round      int
+	Target     string // 職務研究任務要建立的角色代號
+	Created    string
+	CreatedBy  string
+	Brief      string
+	Discussion string
+	Report     string
+	Path       string
+}
+
+var keys = []string{"id", "title", "project", "role", "engine", "status", "then", "after", "parent", "chain", "round", "target", "created", "created_by"}
+
+// Open 代表這個任務還沒結束（完成和失敗以外都算）。
+func (t *Task) Open() bool { return t.Status != Done && t.Status != Failed }
+
+// ChainID 是整個流程移交的第一個任務編號。
+func (t *Task) ChainID() string {
+	if t.Chain != "" {
+		return t.Chain
+	}
+	return t.ID
+}
+
+func Parse(text, path string) (*Task, error) {
+	meta, body, err := front.Parse(text)
+	if err != nil {
+		return nil, err
+	}
+	if meta["id"] == "" {
+		return nil, errors.New("任務檔缺少 id")
+	}
+	round, _ := strconv.Atoi(meta["round"])
+	if round == 0 {
+		round = 1
+	}
+	t := &Task{
+		ID: meta["id"], Title: meta["title"], Project: meta["project"], Role: meta["role"],
+		Engine: meta["engine"], Status: meta["status"], Then: front.List(meta["then"]),
+		After: front.List(meta["after"]), Parent: meta["parent"], Chain: meta["chain"],
+		Round: round, Target: meta["target"], Created: meta["created"], CreatedBy: meta["created_by"], Path: path,
+	}
+	if t.Status == "" {
+		t.Status = Todo
+	}
+	sections := splitSections(body)
+	t.Brief, t.Discussion, t.Report = sections["交代"], sections["討論"], sections["回報"]
+	return t, nil
+}
+
+// splitSections 依「## 標題」把內文切開。
+func splitSections(body string) map[string]string {
+	out := map[string]string{}
+	current := ""
+	var buf []string
+	flush := func() {
+		if current != "" {
+			out[current] = strings.TrimSpace(strings.Join(buf, "\n"))
+		}
+	}
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(line, "## ") {
+			flush()
+			current, buf = strings.TrimSpace(line[3:]), nil
+			continue
+		}
+		buf = append(buf, line)
+	}
+	flush()
+	return out
+}
+
+func (t *Task) Render() string {
+	meta := map[string]string{
+		"id": t.ID, "title": t.Title, "project": t.Project, "role": t.Role, "engine": t.Engine,
+		"status": t.Status, "then": front.FormatList(t.Then), "after": front.FormatList(t.After),
+		"parent": t.Parent, "chain": t.Chain, "round": strconv.Itoa(t.Round), "target": t.Target,
+		"created": t.Created, "created_by": t.CreatedBy,
+	}
+	if t.Round == 0 {
+		meta["round"] = "1"
+	}
+	body := fmt.Sprintf("## 交代\n%s\n\n## 討論\n%s\n\n## 回報\n%s\n", t.Brief, t.Discussion, t.Report)
+	return front.Render(keys, meta, body)
+}
+
+func (t *Task) AddDiscussion(when, who, text string) {
+	line := fmt.Sprintf("- %s %s：%s", when, who, text)
+	if t.Discussion == "" {
+		t.Discussion = line
+	} else {
+		t.Discussion += "\n" + line
+	}
+}
+
+func fileFor(dir, id string) string { return filepath.Join(dir, id+".md") }
+
+// Save 先寫暫存檔再改名，排程器和網頁同時讀也不會讀到寫一半的檔。
+func Save(dir string, t *Task) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	path := fileFor(dir, t.ID)
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(t.Render()), 0o644); err != nil {
+		return err
+	}
+	t.Path = path
+	return os.Rename(tmp, path)
+}
+
+func Load(dir, id string) (*Task, error) {
+	data, err := os.ReadFile(fileFor(dir, id))
+	if err != nil {
+		return nil, err
+	}
+	return Parse(string(data), fileFor(dir, id))
+}
+
+// LoadAll 讀出全部任務，照編號排序；壞掉的檔不中斷，另外回報。
+func LoadAll(dir string) ([]*Task, []error) {
+	files, _ := filepath.Glob(filepath.Join(dir, "T*.md"))
+	var tasks []*Task
+	var errs []error
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err == nil {
+			var t *Task
+			if t, err = Parse(string(data), f); err == nil {
+				tasks = append(tasks, t)
+				continue
+			}
+		}
+		errs = append(errs, fmt.Errorf("%s：%w", filepath.Base(f), err))
+	}
+	sort.Slice(tasks, func(i, j int) bool { return tasks[i].ID < tasks[j].ID })
+	return tasks, errs
+}
+
+// NextID 取下一個編號；壞掉的檔也佔編號，避免蓋掉。
+func NextID(dir string) string {
+	files, _ := filepath.Glob(filepath.Join(dir, "T*.md"))
+	max := 0
+	for _, f := range files {
+		n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), "T"), ".md"))
+		if err == nil && n > max {
+			max = n
+		}
+	}
+	return fmt.Sprintf("T%04d", max+1)
+}
+
+func Find(tasks []*Task, id string) *Task {
+	for _, t := range tasks {
+		if t.ID == id {
+			return t
+		}
+	}
+	return nil
+}

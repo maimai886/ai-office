@@ -1,0 +1,74 @@
+package engine
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/maimai886/ai-office/internal/board"
+	"github.com/maimai886/ai-office/internal/config"
+	"github.com/maimai886/ai-office/internal/roster"
+)
+
+func TestBuildPrompt(t *testing.T) {
+	role := &roster.Role{Name: "reviewer", Title: "審查員", Checks: true, Body: "你是審查員。"}
+	task := &board.Task{ID: "T0002", Title: "審查", Project: "shop", Role: "reviewer", Brief: "看改動", Round: 1}
+	prev := &board.Task{ID: "T0001", Role: "engineer", Report: "改了 a.go"}
+	p := BuildPrompt(role, "用繁體中文回報。", task, []*board.Task{prev})
+	for _, want := range []string{"你是審查員。", "用繁體中文回報。", "看改動", "T0001", "改了 a.go", "===OFFICE-REPORT===", "issues:"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("提示缺少 %q", want)
+		}
+	}
+	p2 := BuildPrompt(&roster.Role{Name: "writer", Body: "你是寫手。"}, "", task, nil)
+	if strings.Contains(p2, "issues:") {
+		t.Error("不是檢查型角色不用寫 issues")
+	}
+}
+
+func TestRunStdinAndArg(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "run.log")
+	e := config.Engine{Edit: []string{"/bin/sh", "-c", "cat; pwd"}, PromptVia: "stdin"}
+	out, err := Run(context.Background(), e, false, "你好", dir, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "你好") || !strings.Contains(out, filepath.Base(dir)) {
+		t.Fatalf("輸出不對: %q", out)
+	}
+	if data, _ := os.ReadFile(log); !strings.Contains(string(data), "你好") {
+		t.Fatal("輸出應該寫進 log")
+	}
+	e2 := config.Engine{Readonly: []string{"/bin/echo", "說：{prompt}"}, PromptVia: "arg"}
+	out, err = Run(context.Background(), e2, true, "嗨", dir, log)
+	if err != nil || strings.TrimSpace(out) != "說：嗨" {
+		t.Fatalf("%q %v", out, err)
+	}
+}
+
+func TestRunTimeoutKillsGroup(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "child-alive")
+	e := config.Engine{Edit: []string{"/bin/sh", "-c", "(sleep 2; touch " + marker + ") & sleep 5"}, PromptVia: "stdin"}
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := Run(ctx, e, false, "", dir, filepath.Join(dir, "log"))
+	if err == nil || time.Since(start) > 2*time.Second {
+		t.Fatalf("應該很快因為逾時結束: %v %v", err, time.Since(start))
+	}
+	time.Sleep(2500 * time.Millisecond)
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("子程式應該一起被停掉")
+	}
+}
+
+func TestAvailable(t *testing.T) {
+	if !Available(config.Engine{Edit: []string{"sh"}}) || Available(config.Engine{Edit: []string{"no-such-ai-tool-xyz"}}) {
+		t.Fatal("Available 判斷錯")
+	}
+}

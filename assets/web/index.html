@@ -1,0 +1,947 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Office</title>
+<style>
+/* 版面：上方標題列；左側 3D 辦公室；右側待決策事項與活動紀錄。窄螢幕時右側移到下方 */
+:root {
+  --bg: #f6efe4; --panel: #fffaf2; --line: #e7dccb; --fg: #3d3128; --muted: #8a7a68;
+  --warn: #a8631a; --warn-bg: #ffecd0; --ok: #3e7a35; --ok-bg: #ddf1d8; --bad: #b3412f; --bad-bg: #fde0da;
+  --accent: #5f4f96; --accent-bg: #ece7f7;
+  --font: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #1f1b18; --panel: #2a2420; --line: #3d342d; --fg: #f1e7da; --muted: #b3a291;
+  --warn: #f2b264; --warn-bg: #4a3417; --ok: #8fd68a; --ok-bg: #233a22; --bad: #f0927f; --bad-bg: #4a2420;
+  --accent: #b9a8ec; --accent-bg: #352d4d; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 14px; }
+header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+header h1 { font-size: 17px; margin: 0 6px 0 0; font-weight: 600; }
+.chip { padding: 2px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; white-space: nowrap; }
+.chip b { font-weight: 600; margin-left: 4px; }
+.chip.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+.chip.bad { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
+header .spacer { flex: 1; }
+header label { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+select, button { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
+button { cursor: pointer; }
+button:hover, select:hover { border-color: var(--muted); }
+button.primary { background: var(--accent-bg); color: var(--accent); border-color: transparent; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 330px; height: calc(100% - 54px); }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; height: auto; } #stage { height: 72vh; } }
+#stage { position: relative; min-height: 380px; overflow: hidden; cursor: grab; touch-action: none; }
+#stage canvas { display: block; }
+#hint { position: absolute; left: 12px; bottom: 10px; font-size: 12px; color: #7a6a58; pointer-events: none; background: rgba(255,250,242,.75); padding: 2px 8px; border-radius: 6px; }
+#viewctl { position: absolute; right: 12px; bottom: 10px; display: flex; gap: 6px; }
+#viewctl button { background: rgba(255,250,242,.92); color: #3d3128; border-color: #e7dccb; min-width: 34px; }
+#fallback { display: none; padding: 16px; }
+aside { border-left: 1px solid var(--line); overflow: auto; padding: 12px; display: grid; gap: 12px; align-content: start; }
+@media (max-width: 900px) { aside { border-left: 0; border-top: 1px solid var(--line); } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.card h2 { font-size: 14px; margin: 0 0 8px; font-weight: 600; }
+.item { padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.55; }
+.item:first-of-type { border-top: 0; padding-top: 0; }
+.item .how { color: var(--muted); font-size: 12px; }
+code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+.ev { display: grid; grid-template-columns: 42px 1fr; gap: 6px; font-size: 12px; padding: 4px 0; line-height: 1.5; }
+.ev time { color: var(--muted); }
+.muted { color: var(--muted); font-size: 13px; }
+#detail .row { font-size: 13px; margin: 4px 0; line-height: 1.55; }
+.chain { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 6px 0; font-size: 12px; }
+.chain span { padding: 1px 8px; border-radius: 999px; background: var(--bg); }
+.chain span.now { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+.team { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.team span { font-size: 12px; padding: 1px 8px; border-radius: 6px; background: var(--bg); }
+.team span.working { background: var(--ok-bg); color: var(--ok); }
+dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--fg); width: min(520px, 92vw); padding: 16px; }
+dialog::backdrop { background: rgba(40, 30, 20, .35); }
+dialog h2 { margin: 0 0 8px; font-size: 16px; }
+dialog input[type=text] { width: 100%; font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+.cands { max-height: 46vh; overflow: auto; margin: 10px 0; border: 1px solid var(--line); border-radius: 8px; }
+.cands label { display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--line); cursor: pointer; }
+.cands label:first-child { border-top: 0; }
+.err { color: var(--bad); font-size: 13px; min-height: 18px; }
+.actions { display: flex; gap: 8px; justify-content: flex-end; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="company">AI Office</h1>
+  <span class="chip">執行中<b id="n-work">0</b></span>
+  <span class="chip" id="chip-boss">待決策<b id="n-boss">0</b></span>
+  <span class="chip">成員<b id="n-staff">0</b></span>
+  <span class="chip bad" id="chip-runner" style="display:none">無法連線至排程器，請執行 office run</span>
+  <span class="spacer"></span>
+  <label for="mode">執行模式
+    <select id="mode">
+      <option value="serial">依序執行</option>
+      <option value="parallel">唯讀角色可並行</option>
+    </select>
+  </label>
+  <button class="primary" id="btn-add">新增專案</button>
+</header>
+<main>
+  <div id="stage">
+    <div id="hint">拖曳：旋轉與調整角度　雙指滑動或 Shift＋拖曳：平移　捏合或滾輪：縮放　點選：查看詳細</div>
+    <div id="viewctl"><button id="zin" title="放大">＋</button><button id="zout" title="縮小">－</button><button id="vreset">重設視角</button></div>
+    <div id="fallback"></div>
+  </div>
+  <aside>
+    <div class="card" id="detail" style="display:none"></div>
+    <div class="card"><h2>待決策事項</h2><div id="boss"></div></div>
+    <div class="card"><h2>活動紀錄</h2><div id="events"></div></div>
+  </aside>
+</main>
+
+<dialog id="dlg-add">
+  <h2>新增專案</h2>
+  <p class="muted">每個專案在辦公室中對應一個專案區。登記後，CEO 即可將任務指派至該專案。</p>
+  <label class="muted" for="root">專案所在資料夾</label>
+  <div style="display:flex;gap:8px;margin-top:4px"><input type="text" id="root" placeholder="~/code"><button id="btn-scan">列出</button></div>
+  <div class="cands" id="cands"><div class="item muted" style="padding:10px">輸入資料夾後按「列出」。</div></div>
+  <div class="err" id="add-err"></div>
+  <div class="actions"><button id="btn-cancel">取消</button><button class="primary" id="btn-confirm">登記勾選的專案</button></div>
+</dialog>
+
+<script src="/three.min.js"></script>
+<script>
+"use strict";
+/* ========== 共用 ========== */
+let state = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const STATE_TEXT = { working: "執行中", waiting: "待決策", blocked: "受阻", queued: "佇列中", idle: "閒置" };
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function hash(s) { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
+
+/* ========== 角色外觀：同一角色固定同一種動物與配色 ========== */
+const LOOKS = {
+  ceo:        { animal: "bear",    fur: "#E6B97E", shirt: "#4E6E9E", tie: true },
+  recruiter:  { animal: "cat",     fur: "#A9A29A", shirt: "#C9A0DC", book: true },
+  engineer:   { animal: "bear",    fur: "#C99364", shirt: "#6FA8DC" },
+  reviewer:   { animal: "fox",     fur: "#EC8A3C", shirt: "#5FA38A" },
+  tester:     { animal: "raccoon", fur: "#9C9A96", shirt: "#E3B04B" },
+  researcher: { animal: "rabbit",  fur: "#F4F1EC", shirt: "#9BB7E8", book: true },
+  verifier:   { animal: "dog",     fur: "#D9B48A", ear: "#A97B52", shirt: "#B8B8D8" },
+  writer:     { animal: "cat",     fur: "#F2C48D", shirt: "#F3A6C0", book: true },
+  editor:     { animal: "panda",   fur: "#F7F5F0", shirt: "#7DB8A8" },
+  designer:   { animal: "mouse",   fur: "#B9B4C9", shirt: "#E58C7A" },
+};
+const ANIMALS = ["bear", "fox", "raccoon", "rabbit", "dog", "cat", "panda", "mouse"];
+const FURS = ["#C99364", "#EC8A3C", "#F4F1EC", "#D9B48A", "#F2C48D", "#B9B4C9", "#9C9A96"];
+const SHIRTS = ["#6FA8DC", "#5FA38A", "#E3B04B", "#9BB7E8", "#F3A6C0", "#7DB8A8", "#E58C7A", "#B8B8D8"];
+const RUGS = [["#F6D9B8", "#FFF4E6"], ["#CFE6D4", "#F3FBF5"], ["#D8DDF2", "#F4F6FD"], ["#F4D3DC", "#FDF2F5"], ["#E9E1C6", "#FBF8EE"], ["#D3E7EE", "#F2FAFC"]];
+function lookFor(name) {
+  if (LOOKS[name]) return LOOKS[name];
+  const h = hash(name);
+  return { animal: ANIMALS[h % ANIMALS.length], fur: FURS[(h >> 3) % FURS.length], shirt: SHIRTS[(h >> 6) % SHIRTS.length], ear: "#8a6a4a" };
+}
+
+/* ========== 3D 場景 ========== */
+const stage = $("stage");
+let renderer = null;
+try { if (window.THREE) renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (e) { renderer = null; }
+if (!renderer) { $("fallback").style.display = "block"; $("hint").style.display = "none"; $("viewctl").style.display = "none"; }
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#F1E4CF");
+const cam = new THREE.OrthographicCamera(-10, 10, 8, -8, 0.1, 300);
+const view = { az: Math.PI / 4, el: .62, zoom: 1, pan: new THREE.Vector3(), center: new THREE.Vector3(), size: 12 };
+if (renderer) {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  stage.prepend(renderer.domElement);
+}
+const hemi = new THREE.HemisphereLight("#FFF6E5", "#C9A27A", .75);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight("#FFE8C7", .85);
+sun.position.set(10, 20, 14);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.radius = 4;
+scene.add(sun);
+
+const mats = {};
+const M = c => mats[c] || (mats[c] = new THREE.MeshStandardMaterial({ color: c, roughness: .85, metalness: 0 }));
+const glow = (c, k) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: k || .8 });
+const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const Sp = r => new THREE.SphereGeometry(r, 20, 14);
+const Cy = (a, b, h, s) => new THREE.CylinderGeometry(a, b, h, s || 24);
+function mesh(geo, color, x, y, z, parent, opt) {
+  const m = new THREE.Mesh(geo, typeof color === "string" ? M(color) : color);
+  m.position.set(x, y, z);
+  m.castShadow = !(opt && opt.noCast);
+  m.receiveShadow = true;
+  (parent || scene).add(m);
+  return m;
+}
+
+/* 文字看板：名牌與泡泡，永遠面向鏡頭；文字改變時才重畫 */
+function makeLabel(width) {
+  const cv = document.createElement("canvas");
+  cv.width = 512; cv.height = 128;
+  const tex = new THREE.CanvasTexture(cv);
+  tex.encoding = THREE.sRGBEncoding;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  sp.renderOrder = 10;
+  sp.userData = { cv, tex, key: "", width };
+  sp.scale.set(width, width / 4, 1);
+  scene.add(sp);
+  return sp;
+}
+function setLabel(sp, text, bg, fg, border) {
+  const key = [text, bg, fg, border].join("|");
+  sp.visible = !!text;
+  if (!text || sp.userData.key === key) return;
+  sp.userData.key = key;
+  const { cv, tex } = sp.userData, x = cv.getContext("2d");
+  x.clearRect(0, 0, 512, 128);
+  x.font = '600 46px "PingFang TC","Noto Sans TC",sans-serif';
+  let t = text;
+  while (x.measureText(t).width > 440 && t.length > 2) t = t.slice(0, -2) + "…";
+  const w = Math.min(500, x.measureText(t).width + 56), l = (512 - w) / 2;
+  x.fillStyle = bg; x.strokeStyle = border; x.lineWidth = 6;
+  x.beginPath();
+  if (x.roundRect) x.roundRect(l, 16, w, 88, 44); else x.rect(l, 16, w, 88);
+  x.fill(); x.stroke();
+  x.fillStyle = fg; x.textAlign = "center"; x.textBaseline = "middle";
+  x.fillText(t, 256, 61);
+  tex.needsUpdate = true;
+}
+function canvasTex(w, h, draw, rx, ry) {
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+  draw(cv.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(cv);
+  t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx || 1, ry || 1);
+  return t;
+}
+
+/* ========== 辦公室：依專案數量配置，數量或時段改變時重建 ========== */
+const room = new THREE.Group();
+scene.add(room);
+const COL_GAP = 6.8, ROW_GAP = 6.6, Z0 = -1.2, AISLE = -4.6;
+let roomKey = "", L = { zones: [], anim: [], lamps: [] };
+function zonePos(i) {
+  const col = i % L.cols, row = Math.floor(i / L.cols);
+  return { x: -(L.cols - 1) * COL_GAP / 2 + col * COL_GAP, z: Z0 + row * ROW_GAP };
+}
+function buildRoom(n) {
+  const cols = n <= 2 ? 2 : n <= 6 ? 3 : 4, rows = Math.max(1, Math.ceil(Math.max(n, 1) / cols));
+  const hour = new Date().getHours(), night = hour < 6 || hour >= 18, dusk = hour === 17 || hour === 6;
+  const key = cols + "x" + rows + "|" + (night ? "n" : dusk ? "d" : "day");
+  if (key === roomKey) return;
+  roomKey = key;
+  while (room.children.length) room.remove(room.children[0]);
+  const half = Math.max(12.5, (cols - 1) * COL_GAP / 2 + 6), back = -11.5, front = Z0 + (rows - 1) * ROW_GAP + 6;
+  L = { cols, rows, half, back, front, zones: [], anim: [], lamps: [], night };
+  const W = half * 2, D = front - back, cz = (front + back) / 2;
+
+  // 地板：人字拼木地板
+  const floorTex = canvasTex(256, 256, (x, w, h) => {
+    x.fillStyle = "#E7BF8C"; x.fillRect(0, 0, w, h);
+    const tones = ["#EDCA9A", "#E4BB86", "#E9C391", "#DFB47F"];
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
+      x.fillStyle = tones[(i * 3 + j) % 4];
+      if ((i + j) % 2) x.fillRect(i * 32, j * 32, 32, 15); else x.fillRect(i * 32, j * 32, 15, 32);
+      x.fillStyle = "rgba(150,100,50,.18)";
+      x.fillRect(i * 32, j * 32 + 31, 32, 1); x.fillRect(i * 32 + 31, j * 32, 1, 32);
+    }
+  }, W / 5, D / 5);
+  mesh(B(W, .3, D), new THREE.MeshStandardMaterial({ map: floorTex, roughness: .9 }), 0, -.15, cz, room, { noCast: true });
+
+  // 牆：上半部條紋壁紙，下半部木作護牆板
+  const paper = (c1, c2, rx) => new THREE.MeshStandardMaterial({ roughness: .95, map: canvasTex(64, 64, (x, w, h) => {
+    x.fillStyle = c1; x.fillRect(0, 0, w, h); x.fillStyle = c2; x.fillRect(0, 0, 10, h); x.fillRect(32, 0, 3, h);
+  }, rx, 1) });
+  mesh(B(W, 4.6, .3), paper("#F7E8CC", "#F1DCB8", W / 1.2), 0, 2.3, back - .15, room);
+  mesh(B(.3, 4.6, D), paper("#F2DDBC", "#EACFA6", D / 1.2), -half - .15, 2.3, cz, room);
+  mesh(B(W, 1.2, .08), "#B9C9A8", 0, .6, back + .04, room);
+  mesh(B(.08, 1.2, D), "#B9C9A8", -half + .04, .6, cz, room);
+  mesh(B(W, .1, .14), "#9FB28C", 0, 1.22, back + .07, room);
+  mesh(B(.14, .1, D), "#9FB28C", -half + .07, 1.22, cz, room);
+  mesh(B(W, .16, .2), "#C99B6B", 0, 4.6, back + .1, room);
+  mesh(B(.2, .16, D), "#C99B6B", -half + .1, 4.6, cz, room);
+
+  // 區域位置
+  const ceoX = -half + 5.2, loungeX = half - 6.2;
+  L.ceo = new THREE.Vector3(ceoX, 0, -8.9);
+  L.lounge = loungeX;
+  L.door = new THREE.Vector3(-half + 1, 0, front - 2.2);
+
+  // 窗戶：天色依時段變化，白天有陽光照進來、雲在飄
+  const sky = night ? "#2B3A66" : dusk ? "#F0A46A" : "#A9DCF2", hill = night ? "#22304F" : dusk ? "#B98A6A" : "#9BD38A";
+  for (const wx of [ceoX, -.5, loungeX - 1.8, loungeX + 2.2]) {
+    mesh(B(2.6, 2.1, .14), "#FFF8EC", wx, 2.8, back + .06, room);
+    mesh(B(2.3, 1.8, .06), sky, wx, 2.85, back + .14, room, { noCast: true });
+    mesh(B(2.3, .45, .07), hill, wx, 2.17, back + .15, room, { noCast: true });
+    mesh(B(.08, 1.8, .1), "#FFF8EC", wx, 2.85, back + .18, room);
+    mesh(B(2.6, .1, .3), "#E9D6B8", wx, 1.72, back + .2, room);
+    if (night) {
+      for (let k = 0; k < 4; k++) mesh(Sp(.025), glow("#FFF6C8", 1), wx - .9 + k * .55, 3.3 + (k % 2) * .25, back + .15, room, { noCast: true });
+    } else {
+      const cloud = new THREE.Group();
+      [[0, 0, .14], [.16, .03, .11], [-.15, .02, .1]].forEach(([dx, dy, r]) => mesh(Sp(r), "#FFFFFF", dx, dy, 0, cloud, { noCast: true }));
+      cloud.position.set(wx, 3.25, back + .16);
+      room.add(cloud);
+      L.anim.push({ kind: "cloud", obj: cloud, base: wx, phase: hash(wx) % 10 });
+      const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 5.5), new THREE.MeshBasicMaterial({ color: "#FFF3C4", transparent: true, opacity: .2, depthWrite: false }));
+      beam.rotation.x = -Math.PI / 2; beam.rotation.z = -.35;
+      beam.position.set(wx + .9, .03, back + 3.2);
+      room.add(beam);
+    }
+  }
+  // 牆上的串燈
+  const bulbColors = ["#FFD86B", "#F7A8B8", "#9FD3F2", "#A9DE9A"];
+  for (let x = -half + .6, i = 0; x < half - .4; x += .7, i++) {
+    const b = mesh(Sp(.06), glow(bulbColors[i % 4], .9), x, 4.35 - Math.sin(i * .9) * .08, back + .2, room, { noCast: true });
+    L.anim.push({ kind: "bulb", obj: b, phase: i });
+  }
+  // 書櫃
+  shelf(-.5 + 2.6, back + .35);
+  // 左牆：白板、掛畫、門
+  mesh(B(.08, 1.6, 2.8), "#FFFFFF", -half + .1, 2.6, -7.2, room);
+  mesh(B(.1, 1.7, 2.9), "#C99B6B", -half + .06, 2.6, -7.2, room);
+  [["#FFD86B", -8, 3.0], ["#F7A8B8", -7.4, 2.6], ["#9FD3F2", -6.6, 3.0], ["#A9DE9A", -6.4, 2.3], ["#FFD86B", -7.8, 2.3]]
+    .forEach(([c, z, y]) => mesh(B(.05, .38, .38), c, -half + .16, y, z, room, { noCast: true }));
+  painting(-half + .1, 2.7, -2.5, ["#F2B8B0", "#9BD38A", "#A9DCF2"]);
+  if (D > 13) painting(-half + .1, 2.7, 2.5, ["#E9C46A", "#B6DDD2", "#F4A261"]);
+  mesh(B(.12, 3.0, 1.6), "#A8774D", -half + .08, 1.5, L.door.z, room);
+  mesh(B(.06, .14, .14), "#F2C14E", -half + .18, 1.45, L.door.z - .55, room);
+  mesh(Cy(.8, .8, .03, 32), "#C78B6C", -half + 1, .02, L.door.z, room, { noCast: true });
+  // 時鐘
+  const cx = loungeX + 4.8 > half - 1 ? half - 1.2 : loungeX + 4.8;
+  const clock = mesh(Cy(.5, .5, .08), "#FFF8EC", cx, 3.4, back + .1, room);
+  clock.rotation.x = Math.PI / 2;
+  mesh(new THREE.TorusGeometry(.5, .05, 8, 32), "#C99B6B", cx, 3.4, back + .12, room);
+  L.clockHands = [];
+  for (const [l, c] of [[.38, "#5a4632"], [.25, "#D9534F"]]) {
+    const hand = mesh(B(.05, l, .03), c, cx, 3.4, back + .18, room, { noCast: true });
+    hand.geometry.translate(0, l / 2, 0);
+    L.clockHands.push(hand);
+  }
+
+  // CEO 辦公區：地毯、大辦公桌、檯燈、書架隔間
+  rug(ceoX, -8.2, 3.2, ["#F2C1B6", "#FFF2EE"]);
+  const cd = desk(ceoX, -7.5, "#C8EBC9", true);
+  L.ceoScreen = cd.screen;
+  lamp(ceoX - 1.3, -7.6, 1.1);
+  mesh(B(.9, .12, .7), "#7A5C9E", ceoX + 1.1, 1.18, -7.5, room);
+  shelfLow(ceoX + 3.9, -7.6);
+  plant(ceoX - 3.2, back + .9, 1.3, "monstera");
+
+  // 待命區：地毯、沙發、單人椅、茶几、落地燈、咖啡吧
+  rug(loungeX, -8.3, 3.6, ["#B6DDD2", "#F2FFFB"]);
+  sofa(loungeX, -10.1);
+  armchair(loungeX - 3, -8.2, Math.PI / 2);
+  armchair(loungeX + 3, -8.2, -Math.PI / 2);
+  mesh(Cy(.7, .7, .1), "#D9A06B", loungeX, .55, -8.3, room);
+  mesh(Cy(.1, .14, .5, 10), "#A86F42", loungeX, .27, -8.3, room);
+  mesh(Cy(.09, .08, .16), "#FFFFFF", loungeX + .2, .68, -8.2, room);
+  mesh(B(.35, .06, .25), "#7FA7E0", loungeX - .25, .63, -8.4, room);
+  floorLamp(loungeX - 2.6, -10.4);
+  coffeeBar(half - 1.3, -8.7);
+  plant(half - .9, back + .9, 1.4, "monstera");
+
+  // 牆邊植物
+  plant(-half + .9, Z0 - 2.4, 1, "round");
+  plant(half - .9, front - .9, 1.3, "cactus");
+  plant(-half + .9, front - 4.4, 1.1, "round");
+  hangingPlant(-half + .25, 3.6, -4.4);
+
+  // 專案區
+  for (let i = 0; i < cols * rows; i++) {
+    const p = zonePos(i);
+    const zone = { x: p.x, z: p.z, idx: i };
+    zone.rugMesh = rug(p.x, p.z + .5, 2.75, RUGS[i % RUGS.length]);
+    const d = desk(p.x, p.z, "#55626F");
+    zone.screen = d.screen; zone.deskObj = d.group;
+    chair(p.x, p.z + 1.05);
+    // 等候用的圓凳
+    zone.stools = [[p.x - 2.2, p.z + .2], [p.x - 2.2, p.z + 1.5], [p.x + 2.3, p.z + 1.7], [p.x + 2.3, p.z - .4]];
+    zone.stools.forEach(([sx, sz]) => { mesh(Cy(.3, .3, .1), "#E3B04B", sx, .5, sz, room); mesh(Cy(.05, .05, .5, 8), "#A86F42", sx, .25, sz, room); });
+    deskProps(d.group, hash("zone" + i));
+    // 專案名稱立牌
+    mesh(Cy(.04, .04, 1.9, 8), "#8A6A4A", p.x - 1.7, .95, p.z - 1.1, room);
+    zone.flag = mesh(B(1.1, .55, .04), "#FFFFFF", p.x - 1.15, 1.6, p.z - 1.1, room);
+    L.zones.push(zone);
+  }
+
+  // 燈光：夜晚室內燈較亮
+  hemi.intensity = night ? .45 : .75;
+  sun.intensity = night ? .25 : .85;
+  sun.color.set(night ? "#AFC3FF" : dusk ? "#FFC58F" : "#FFE8C7");
+  const span = Math.max(W, D) * .75;
+  Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, far: 120 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.position.set(10, 22, cz + 14); sun.target.position.set(0, 0, cz); scene.add(sun.target);
+  for (const lp of L.lamps) lp.intensity = night ? 1.1 : .25;
+
+  view.center.set(0, .6, cz);
+  view.size = Math.max(10, D * .58, half * .72);
+  placeCamera();
+}
+
+/* ---------- 家具 ---------- */
+function rug(x, z, r, c) {
+  const m = mesh(Cy(r, r, .04, 48), c[0], x, .02, z, room, { noCast: true });
+  const ring = mesh(new THREE.TorusGeometry(r - .2, .035, 6, 64), c[1], x, .05, z, room, { noCast: true });
+  ring.rotation.x = Math.PI / 2;
+  return m;
+}
+function plant(x, z, s, kind) {
+  mesh(Cy(.34 * s, .27 * s, .6 * s), kind === "cactus" ? "#D98C5F" : "#E39C6E", x, .3 * s, z, room);
+  mesh(Cy(.36 * s, .36 * s, .06 * s), "#C77B50", x, .6 * s, z, room);
+  if (kind === "cactus") {
+    mesh(Cy(.2 * s, .22 * s, 1.1 * s, 12), "#6AAE6A", x, 1.15 * s, z, room);
+    mesh(Sp(.2 * s), "#6AAE6A", x, 1.7 * s, z, room);
+    const arm = mesh(Cy(.1 * s, .1 * s, .45 * s, 10), "#7CC07A", x + .28 * s, 1.15 * s, z, room); arm.rotation.z = -.9;
+    mesh(Cy(.09 * s, .09 * s, .35 * s, 10), "#7CC07A", x + .44 * s, 1.42 * s, z, room);
+    mesh(Sp(.07 * s), "#F7A8B8", x, 1.92 * s, z, room);
+  } else if (kind === "monstera") {
+    for (let k = 0; k < 7; k++) {
+      const a = k / 7 * Math.PI * 2, leaf = mesh(Sp(.32 * s), k % 2 ? "#5FA35E" : "#78BC74", x + Math.cos(a) * .35 * s, (1.1 + (k % 3) * .25) * s, z + Math.sin(a) * .35 * s, room);
+      leaf.scale.set(1.2, .35, .8); leaf.rotation.y = a; leaf.rotation.z = .5;
+    }
+    mesh(Cy(.04 * s, .04 * s, .9 * s, 6), "#5B8A3C", x, 1 * s, z, room);
+  } else {
+    [[0, 1.1, 0, .5], [-.3, .9, .1, .36], [.32, .92, -.08, .36], [.05, 1.45, .05, .32]]
+      .forEach(([dx, dy, dz, r]) => mesh(Sp(r * s), dy > 1.2 ? "#8FCF85" : "#7CC07A", x + dx * s, dy * s, z + dz * s, room));
+  }
+}
+function hangingPlant(x, y, z) {
+  mesh(B(.5, .08, .7), "#C99B6B", x + .25, y - .4, z, room);
+  mesh(Cy(.22, .17, .32), "#F2EDE4", x + .3, y - .2, z, room);
+  for (let k = 0; k < 5; k++) mesh(Sp(.11), k % 2 ? "#6AAE6A" : "#8FCF85", x + .3 + (k % 2 ? .12 : -.1), y - .4 - k * .18, z + (k - 2) * .09, room);
+}
+function desk(x, z, scr, big) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); room.add(g);
+  const w = big ? 2.9 : 2.4, d = big ? 1.3 : 1.1;
+  mesh(B(w, .14, d), big ? "#B57A4B" : "#D9A06B", 0, 1.05, 0, g);
+  [[-w / 2 + .1, -d / 2 + .1], [w / 2 - .1, -d / 2 + .1], [-w / 2 + .1, d / 2 - .1], [w / 2 - .1, d / 2 - .1]].forEach(([a, b]) => mesh(B(.1, 1, .1), "#8C5A35", a, .5, b, g));
+  if (big) mesh(B(w - .2, .8, .06), "#A86F42", 0, .6, d / 2 - .1, g);
+  const f = big ? 1 : -1;
+  mesh(B(1.0, .66, .08), "#4E5D6B", 0, 1.6, -.3 * f, g);
+  const screen = mesh(B(.9, .55, .02), new THREE.MeshStandardMaterial({ color: scr, emissive: scr, emissiveIntensity: .5 }), 0, 1.6, -.35 * f, g, { noCast: true });
+  mesh(B(.08, .3, .08), "#4E5D6B", 0, 1.28, -.3 * f, g);
+  mesh(B(.62, .04, .22), "#EDE6DA", 0, 1.13, .14 * f, g);
+  return { group: g, screen };
+}
+function deskProps(g, h) {
+  const cups = ["#FFFFFF", "#F7A8B8", "#9FD3F2", "#FFD86B"];
+  mesh(Cy(.09, .08, .18), cups[h % 4], .9, 1.21, .15, g);
+  if (h % 3 === 0) { [0, 1, 2].forEach(k => mesh(B(.42, .07, .3), ["#D9534F", "#5FA38A", "#6FA8DC"][k], -.85, 1.16 + k * .075, -.1, g)); }
+  if (h % 3 === 1) { mesh(Cy(.1, .08, .14), "#E39C6E", -.9, 1.19, -.15, g); mesh(Sp(.12), "#7CC07A", -.9, 1.34, -.15, g); }
+  if (h % 3 === 2) { mesh(Cy(.08, .1, .05), "#5a4632", -.9, 1.14, -.2, g); mesh(Cy(.02, .02, .45, 6), "#5a4632", -.9, 1.36, -.2, g); mesh(Cy(.05, .14, .14), "#FFD86B", -.9, 1.6, -.2, g); }
+  ["#FFD86B", "#F7A8B8"].forEach((c, k) => mesh(B(.16, .01, .16), c, .45 + k * .2, 1.125, .3, g, { noCast: true }));
+}
+function chair(x, z) {
+  mesh(Cy(.4, .4, .12), "#9CC6EA", x, .62, z, room);
+  mesh(B(.76, .74, .12), "#9CC6EA", x, 1.04, z + .34, room);
+  mesh(Cy(.05, .05, .55, 8), "#7A8A99", x, .3, z, room);
+  mesh(Cy(.3, .3, .04, 5), "#7A8A99", x, .03, z, room);
+}
+function sofa(x, z) {
+  mesh(B(4.2, .55, 1.1), "#E58C7A", x, .42, z, room);
+  mesh(B(4.2, 1.0, .32), "#D47A68", x, .95, z - .45, room);
+  [-1, 1].forEach(s => mesh(B(.34, .85, 1.1), "#D47A68", x + s * 2.1, .5, z, room));
+  [-1.3, 0, 1.3].forEach((dx, k) => { const c = mesh(B(.6, .5, .18), ["#FFD86B", "#B6DDD2", "#F7A8B8"][k], x + dx, 1.05, z - .25, room); c.rotation.x = -.2; });
+}
+function armchair(x, z, rot) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; room.add(g);
+  mesh(B(1.1, .5, 1), "#9BB7E8", 0, .4, 0, g);
+  mesh(B(1.1, .8, .25), "#7E9CD0", 0, .85, -.4, g);
+  [-1, 1].forEach(s => mesh(B(.2, .65, 1), "#7E9CD0", s * .55, .5, 0, g));
+}
+function lamp(x, z, y) {
+  mesh(Cy(.12, .14, .05), "#5a4632", x, y + .1, z, room);
+  mesh(Cy(.025, .025, .5, 6), "#5a4632", x, y + .35, z, room);
+  mesh(Cy(.1, .22, .22, 16), "#FFE29A", x, y + .65, z, room);
+  const l = new THREE.PointLight("#FFD68A", .3, 6, 2); l.position.set(x, y + .5, z); room.add(l); L.lamps.push(l);
+}
+function floorLamp(x, z) {
+  mesh(Cy(.25, .3, .06), "#5a4632", x, .03, z, room);
+  mesh(Cy(.04, .04, 2.2, 8), "#5a4632", x, 1.1, z, room);
+  mesh(Cy(.22, .42, .45, 18), "#FFE29A", x, 2.3, z, room);
+  const l = new THREE.PointLight("#FFD68A", .3, 9, 2); l.position.set(x, 2.0, z); room.add(l); L.lamps.push(l);
+}
+function shelf(x, z) {
+  mesh(B(2.6, 2.8, .5), "#B57A4B", x, 1.4, z, room);
+  const books = ["#D9534F", "#5FA38A", "#6FA8DC", "#E3B04B", "#9B8BC9", "#F3A6C0", "#7DB8A8"];
+  for (let r = 0; r < 4; r++) {
+    mesh(B(2.4, .06, .44), "#8C5A35", x, .35 + r * .65, z + .03, room);
+    let bx = x - 1.1, k = r * 3;
+    while (bx < x + 1.05) {
+      const w = .12 + ((k * 7) % 5) * .03, h = .38 + ((k * 3) % 4) * .05;
+      if ((k + r) % 7 !== 3) mesh(B(w, h, .32), books[k % books.length], bx + w / 2, .38 + r * .65 + h / 2, z + .05, room);
+      bx += w + .02; k++;
+    }
+  }
+}
+function shelfLow(x, z) {
+  mesh(B(.5, 1.4, 2.6), "#B57A4B", x, .7, z, room);
+  [.45, .95].forEach(y => mesh(B(.46, .05, 2.4), "#8C5A35", x, y, z, room));
+  [["#7FA7E0", -.8], ["#E3B04B", -.4], ["#5FA38A", .5]].forEach(([c, dz]) => mesh(B(.3, .35, .3), c, x, 1.15, z + dz, room));
+  mesh(Cy(.12, .1, .2), "#E39C6E", x, 1.5, z + .1, room); mesh(Sp(.16), "#7CC07A", x, 1.72, z + .1, room);
+}
+function painting(x, y, z, cols) {
+  mesh(B(.08, 1.3, 1.8), "#8C5A35", x, y, z, room);
+  mesh(B(.06, 1.1, 1.6), cols[2], x + .03, y, z, room, { noCast: true });
+  mesh(B(.065, .45, 1.6), cols[1], x + .035, y - .32, z, room, { noCast: true });
+  mesh(Sp(.16), cols[0], x + .05, y + .25, z + .4, room, { noCast: true });
+}
+function coffeeBar(x, z) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); room.add(g);
+  mesh(B(1.1, 1.05, 3.2), "#B57A4B", 0, .52, 0, g);
+  mesh(B(1.2, .08, 3.3), "#F2EDE4", 0, 1.08, 0, g);
+  mesh(B(.6, .7, .55), "#4E5D6B", 0, 1.47, -.9, g);
+  mesh(B(.3, .2, .05), "#D9534F", -.2, 1.62, -.9, g, { noCast: true });
+  mesh(Cy(.08, .07, .14), "#FFFFFF", -.2, 1.19, -.75, g);
+  ["#FFFFFF", "#F7A8B8", "#9FD3F2", "#FFD86B"].forEach((c, k) => mesh(Cy(.08, .07, .16), c, -.15, 1.2, .1 + k * .25, g));
+  mesh(Cy(.25, .25, .1), "#E9C46A", -.1, 1.17, 1.15, g);
+  [-.12, .05, .12].forEach((d, k) => mesh(Sp(.07), ["#C99364", "#E6B97E", "#C99364"][k], -.1 + d, 1.27, 1.12 + d, g));
+}
+
+/* ========== 小動物 ========== */
+function animal(look) {
+  const g = new THREE.Group(), c = look.fur, a = look.animal;
+  const body = mesh(Sp(.42), look.shirt, 0, .42, 0, g); body.scale.set(1, 1.05, .9);
+  const head = new THREE.Group(); head.position.y = 1.12; g.add(head);
+  mesh(Sp(.46), a === "panda" ? "#F7F5F0" : c, 0, 0, 0, head);
+  const ears = [];
+  if (a === "bear" || a === "panda") [-1, 1].forEach(s => { ears.push(mesh(Sp(.15), a === "panda" ? "#2b2b2b" : c, s * .32, .36, 0, head)); if (a === "bear") mesh(Sp(.08), "#E7B48A", s * .32, .36, .07, head); });
+  if (a === "cat" || a === "fox") [-1, 1].forEach(s => { const k = mesh(new THREE.ConeGeometry(.15, .32, 4), c, s * .26, .44, 0, head); k.rotation.z = -s * .25; ears.push(k); });
+  if (a === "raccoon") [-1, 1].forEach(s => { const k = mesh(new THREE.ConeGeometry(.13, .24, 4), "#6f6c68", s * .27, .42, 0, head); k.rotation.z = -s * .3; ears.push(k); });
+  if (a === "rabbit") [-1, 1].forEach(s => { const k = mesh(Sp(.12), c, s * .16, .62, 0, head); k.scale.set(.8, 2.6, .6); ears.push(k); const i = mesh(Sp(.06), "#F6B8C4", s * .16, .62, .06, head); i.scale.set(.8, 2.6, .4); });
+  if (a === "dog") [-1, 1].forEach(s => { const k = mesh(Sp(.14), look.ear || "#A97B52", s * .42, -.02, 0, head); k.scale.set(.7, 1.6, .6); ears.push(k); });
+  if (a === "mouse") [-1, 1].forEach(s => { const k = mesh(Cy(.2, .2, .05), c, s * .34, .34, 0, head); k.rotation.x = Math.PI / 2; ears.push(k); mesh(Cy(.12, .12, .06), "#F6B8C4", s * .34, .34, .02, head).rotation.x = Math.PI / 2; });
+  if (a === "raccoon") { const mask = mesh(B(.62, .14, .1), "#4a4744", 0, .06, .39, head, { noCast: true }); mask.rotation.x = -.15; }
+  if (a === "panda") [-1, 1].forEach(s => { const p = mesh(Sp(.09), "#2b2b2b", s * .16, .06, .4, head, { noCast: true }); p.scale.set(1, 1.3, .6); });
+  const eyes = new THREE.Group(); head.add(eyes);
+  [-1, 1].forEach(s => { mesh(Sp(.055), "#2a1d18", s * .16, .06, .44, eyes, { noCast: true }); mesh(Sp(.018), "#ffffff", s * .16 + .02, .09, .49, eyes, { noCast: true }); });
+  const mz = mesh(Sp(.17), "#FFF4E6", 0, -.1, .36, head, { noCast: true }); mz.scale.set(1.2, .8, .7);
+  mesh(Sp(.045), "#2a1d18", 0, -.05, .48, head, { noCast: true });
+  [-1, 1].forEach(s => mesh(Sp(.07), new THREE.MeshStandardMaterial({ color: "#F59E9E", transparent: true, opacity: .55 }), s * .3, -.06, .34, head, { noCast: true }));
+  if (look.tie) { const t = mesh(new THREE.ConeGeometry(.08, .34, 4), "#D9534F", 0, .55, .38, g); t.rotation.x = Math.PI; }
+  const hands = new THREE.Group(); g.add(hands);
+  [-1, 1].forEach(s => mesh(Sp(.11), c, s * .36, .42, .18, hands));
+  const props = { clip: new THREE.Group(), book: new THREE.Group(), cup: new THREE.Group() };
+  mesh(B(.3, .38, .03), "#FFFFFF", .32, .55, .32, props.clip); mesh(B(.2, .03, .02), "#9FB7D9", .32, .6, .34, props.clip, { noCast: true });
+  mesh(B(.42, .26, .06), "#7FA7E0", 0, .55, .4, props.book);
+  mesh(Cy(.08, .07, .16), "#FFFFFF", .34, .62, .3, props.cup);
+  for (const k in props) { props[k].visible = false; g.add(props[k]); }
+  g.userData = { head, hands, props, look, ears, eyes, blinkAt: Math.random() * 4 };
+  scene.add(g);
+  return g;
+}
+
+/* ========== 人物：目標位置、走路、姿勢 ========== */
+const people = new Map();
+function person(name, look) {
+  let p = people.get(name);
+  if (!p) {
+    const obj = animal(look);
+    obj.position.copy(L.door);
+    obj.traverse(o => { o.userData.pick = { kind: "staff", id: name }; });
+    p = { obj, label: makeLabel(2.4), bubble: makeLabel(3.4), path: [], pose: "stand", phase: hash(name) % 100 / 10 };
+    people.set(name, p);
+  }
+  return p;
+}
+function goTo(p, target, pose, facing) {
+  const key = target.x.toFixed(2) + "," + target.z.toFixed(2) + pose;
+  if (p.targetKey === key) return;
+  p.targetKey = key; p.pose = pose; p.facing = facing;
+  const from = p.obj.position.clone();
+  if (Math.abs(from.z - target.z) < .5 || (from.z < AISLE && target.z < AISLE && Math.abs(from.x - target.x) < 4)) p.path = [target.clone()];
+  else p.path = [new THREE.Vector3(from.x, 0, AISLE), new THREE.Vector3(target.x, 0, AISLE), target.clone()];
+}
+function loungeSpot(i) {
+  const x = L.lounge, spots = [
+    [x - 1.4, -9.85, "sofa", 0], [x, -9.85, "sofa", 0], [x + 1.4, -9.85, "sofa", 0],
+    [x - 3, -8.2, "chair", Math.PI / 2], [x + 3, -8.2, "chair", -Math.PI / 2],
+    [x - 1.6, -6.8, "relax", Math.PI * .85], [x + 1.6, -6.8, "relax", -Math.PI * .85], [L.half - 2.3, -8.2, "coffee", Math.PI / 2],
+  ];
+  if (i < spots.length) return spots[i];
+  const k = i - spots.length;
+  return [x - 2.4 + (k % 5) * 1.2, -6 + Math.floor(k / 5) * .9, "relax", Math.PI];
+}
+
+/* ========== 依資料更新畫面 ========== */
+let ceo = null;
+function applyState(st) {
+  if (!renderer) return renderFallback(st);
+  buildRoom(st.projects.length);
+  const zoneOf = {};
+  st.projects.forEach((pr, i) => {
+    const z = L.zones[i]; zoneOf[pr.name] = z; z.project = pr;
+    const color = { working: "#7FD18A", waiting: "#FFC266", blocked: "#F08A7A", queued: "#9FC4F0", idle: "#55626F" }[pr.state];
+    z.screen.material.color.set(color); z.screen.material.emissive.set(color);
+    z.deskObj.traverse(o => { o.userData.pick = { kind: "project", id: pr.name }; });
+    z.rugMesh.userData.pick = { kind: "project", id: pr.name };
+    z.flag.userData.pick = { kind: "project", id: pr.name };
+    z.label = z.label || makeLabel(2.6);
+    z.label.position.set(z.x - 1.15, 2.35, z.z - 1.1);
+    setLabel(z.label, pr.name, "#FFFFFF", "#3d3128", "#E3D3BC");
+    z.state = z.state || makeLabel(2.4);
+    z.state.position.set(z.x, .35, z.z + 3.3);
+    const tag = { working: ["#DDF1D8", "#3E7A35"], waiting: ["#FFE9C7", "#A0611A"], blocked: ["#FDE0DA", "#B3412F"], queued: ["#E3EEFB", "#2F5D8A"], idle: ["#EFE6DA", "#8A7A68"] }[pr.state];
+    setLabel(z.state, STATE_TEXT[pr.state], tag[0], tag[1], "#FFFFFF");
+    z.bubble = z.bubble || makeLabel(3.9);
+    z.bubble.position.set(z.x, 3.45, z.z + .5);
+    const warn = pr.state === "waiting" || pr.state === "blocked";
+    setLabel(z.bubble, pr.bubble || "", "#FFFFFF", warn ? "#A0611A" : "#5a4632", warn ? "#E8A33D" : "#E3D3BC");
+  });
+  for (let i = st.projects.length; i < L.zones.length; i++) {
+    const z = L.zones[i]; z.project = null;
+    z.screen.material.color.set("#55626F"); z.screen.material.emissive.set("#55626F");
+    [z.label, z.state, z.bubble].forEach(sp => { if (sp) sp.visible = false; });
+  }
+  // CEO
+  if (!ceo) {
+    ceo = animal(LOOKS.ceo);
+    ceo.traverse(o => { o.userData.pick = { kind: "ceo", id: "ceo" }; });
+    ceo.userData.bubble = makeLabel(3.2); ceo.userData.label = makeLabel(2.2);
+  }
+  ceo.position.set(L.ceo.x, 0, L.ceo.z);
+  const waiting = st.needs_boss.length;
+  setLabel(ceo.userData.bubble, waiting ? "待決策 " + waiting + " 項" : "", "#FFFFFF", "#A0611A", "#E8A33D");
+  ceo.userData.bubble.position.set(L.ceo.x, 3.2, L.ceo.z);
+  setLabel(ceo.userData.label, "CEO", "#5F4F96", "#FFFFFF", "#FFFFFF");
+  ceo.userData.label.position.set(L.ceo.x, .35, -5.8);
+  ceo.userData.waving = waiting > 0;
+  L.ceoScreen.material.color.set(waiting ? "#FFC266" : "#C8EBC9"); L.ceoScreen.material.emissive.set(waiting ? "#FFC266" : "#C8EBC9");
+  // 成員：執行中的到桌前；同一流程等候中的坐專案區圓凳；其餘在待命區
+  const seen = new Set(), stoolUsed = {}, deskTaken = {};
+  let idle = 0;
+  st.staff.filter(s => s.name !== "ceo").forEach(s => {
+    seen.add(s.name);
+    const p = person(s.name, lookFor(s.name));
+    p.info = s;
+    const busy = s.busy_in && zoneOf[s.busy_in], wait = !busy && s.wait_in && zoneOf[s.wait_in];
+    if (s.task_id && !busy) {
+      // 沒有專案的任務（例如職務研究）在 CEO 辦公區旁執行
+      goTo(p, new THREE.Vector3(L.ceo.x + 2.2, 0, -6.4), "check", Math.PI * .8);
+    } else if (busy) {
+      if (s.checks || deskTaken[s.busy_in]) goTo(p, new THREE.Vector3(busy.x + 1.95, 0, busy.z + .75), "check", -Math.PI / 2 - .4);
+      else { deskTaken[s.busy_in] = true; goTo(p, new THREE.Vector3(busy.x, 0, busy.z + 1.1), "work", Math.PI); }
+    } else if (wait) {
+      const n = stoolUsed[s.wait_in] = (stoolUsed[s.wait_in] || 0) + 1;
+      const [sx, sz] = wait.stools[(n - 1) % wait.stools.length];
+      goTo(p, new THREE.Vector3(sx, 0, sz), "stool", Math.atan2(wait.x - sx, wait.z - sz));
+    } else {
+      const [x, zz, kind, face] = loungeSpot(idle++);
+      goTo(p, new THREE.Vector3(x, 0, zz), kind, face);
+    }
+    const tagText = s.title + (s.task_id ? "・" + s.engine : s.wait_in ? "・等候" : "");
+    setLabel(p.label, tagText, "#FFFFFF", "#5a4632", "#E3D3BC");
+    setLabel(p.bubble, "", "", "", "");
+  });
+  // 待核准的角色：在門口等候
+  st.proposed.forEach((s, i) => {
+    const key = "proposed:" + s.name; seen.add(key);
+    const p = person(key, lookFor(s.name));
+    p.info = { ...s, proposed: true };
+    goTo(p, new THREE.Vector3(L.door.x + .6 + i * .9, 0, L.door.z - 1.3), "stand", Math.PI / 2);
+    setLabel(p.label, s.title + "（待核准）", "#ECE7F7", "#5F4F96", "#FFFFFF");
+    setLabel(p.bubble, "待核准", "#FFFFFF", "#5F4F96", "#CDBEF0");
+  });
+  for (const [name, p] of people) {
+    if (!seen.has(name) && !p.leaving) { p.leaving = true; goTo(p, L.door.clone(), "stand", -Math.PI / 2); }
+  }
+}
+
+/* ========== 每一格動畫 ========== */
+const clock3 = new THREE.Clock();
+const tmp = new THREE.Vector3();
+const SEAT_Y = { work: .55, sofa: .5, chair: .48, stool: .55 };
+function frame() {
+  requestAnimationFrame(frame);
+  if (!renderer) return;
+  const raw = clock3.getDelta(), t = clock3.elapsedTime;
+  // 分頁在背景時瀏覽器很少更新畫面，回到前景時直接移到目的地
+  const jump = raw > 1, dt = Math.min(raw, .5), still = reduceMotion;
+  for (const [name, p] of people) {
+    const o = p.obj, ud = o.userData;
+    if (jump && p.path.length) { const end = p.path[p.path.length - 1]; o.position.x = end.x; o.position.z = end.z; p.path = []; }
+    let walking = false;
+    if (p.path.length) {
+      const target = p.path[0];
+      tmp.copy(target).sub(o.position); tmp.y = 0;
+      const dist = tmp.length(), step = 3.2 * dt;
+      if (dist <= step) { o.position.x = target.x; o.position.z = target.z; p.path.shift(); }
+      else { tmp.normalize(); o.position.x += tmp.x * step; o.position.z += tmp.z * step; o.rotation.y = Math.atan2(tmp.x, tmp.z); walking = true; }
+    }
+    if (!p.path.length && p.leaving) { scene.remove(o); scene.remove(p.label); scene.remove(p.bubble); people.delete(name); continue; }
+    const arrived = !p.path.length, tt = t + p.phase;
+    let y = 0;
+    ud.props.clip.visible = arrived && p.pose === "check";
+    ud.props.book.visible = arrived && !!ud.look.book && (p.pose === "sofa" || p.pose === "chair" || p.pose === "stool");
+    ud.props.cup.visible = arrived && !ud.look.book && (p.pose === "relax" || p.pose === "coffee" || p.pose === "sofa");
+    ud.hands.position.y = 0; ud.head.rotation.x = 0;
+    if (walking) y = still ? 0 : Math.abs(Math.sin(tt * 11)) * .1;
+    else if (arrived) {
+      o.rotation.y = p.facing;
+      y = SEAT_Y[p.pose] || 0;
+      if (p.pose === "work" && !still) { y += Math.abs(Math.sin(tt * 9)) * .04; ud.hands.position.y = Math.sin(tt * 18) * .03; }
+      else if (!still) { y += Math.sin(tt * 2) * .015; ud.head.rotation.z = Math.sin(tt * .8) * .06; }
+      if (p.pose === "check" && !still) ud.head.rotation.x = .12 + Math.sin(tt * 1.4) * .05;
+    }
+    // 眨眼、耳朵擺動
+    if (!still) {
+      ud.eyes.scale.y = ((tt + ud.blinkAt) % 4.2) < .12 ? .15 : 1;
+      ud.ears.forEach((e, k) => { e.rotation.x = Math.sin(tt * 3 + k) * (((tt * .7) % 5) < .6 ? .25 : 0); });
+    }
+    o.position.y = y;
+    p.label.position.set(o.position.x, .32, o.position.z + .8);
+    p.label.visible = !walking && !!p.label.userData.key;
+    p.bubble.position.set(o.position.x, y + 2.4, o.position.z);
+  }
+  if (ceo && !still) {
+    const ud = ceo.userData;
+    ceo.position.y = ud.waving ? Math.abs(Math.sin(t * 3)) * .08 : Math.sin(t * 2) * .02;
+    ud.head.rotation.z = Math.sin(t * .8) * .06;
+    ud.eyes.scale.y = ((t + ud.blinkAt) % 4.5) < .12 ? .15 : 1;
+    if (ud.bubble.visible) { const k = 1 + Math.sin(t * 3) * .03; ud.bubble.scale.set(3.2 * k, .8 * k, 1); }
+  }
+  if (!still) {
+    for (const z of L.zones) if (z.bubble && z.bubble.visible) { const k = 1 + Math.sin(t * 2.5 + z.x) * .02; z.bubble.scale.set(3.9 * k, .975 * k, 1); }
+    for (const a of L.anim) {
+      if (a.kind === "cloud") a.obj.position.x = a.base + Math.sin(t * .15 + a.phase) * .75;
+      if (a.kind === "bulb") a.obj.material.emissiveIntensity = .5 + Math.max(0, Math.sin(t * 1.6 + a.phase * 1.3)) * .9;
+    }
+  }
+  if (L.clockHands) {
+    const d = new Date(), m = d.getMinutes() / 60 * Math.PI * 2, h = ((d.getHours() % 12) + d.getMinutes() / 60) / 12 * Math.PI * 2;
+    L.clockHands[0].rotation.z = -m; L.clockHands[1].rotation.z = -h;
+  }
+  renderer.render(scene, cam);
+}
+
+/* ========== 鏡頭 ========== */
+// 水平拖曳：辦公室跟著手的方向轉；垂直拖曳：調整俯視角度；
+// 雙指滑動或 Shift／右鍵拖曳：平移；捏合或滑鼠滾輪：縮放
+function placeCamera() {
+  const w = stage.clientWidth || 800, h = stage.clientHeight || 500, asp = w / h, v = view.size / view.zoom;
+  cam.left = -v * asp; cam.right = v * asp; cam.top = v; cam.bottom = -v; cam.updateProjectionMatrix();
+  const c = view.center.clone().add(view.pan), R = 60;
+  cam.position.set(c.x + Math.cos(view.el) * Math.cos(view.az) * R, c.y + Math.sin(view.el) * R, c.z + Math.cos(view.el) * Math.sin(view.az) * R);
+  cam.lookAt(c);
+  if (renderer) renderer.setSize(w, h);
+}
+function panBy(dx, dy) {
+  const h = stage.clientHeight || 500, unit = 2 * view.size / view.zoom / h;
+  const right = new THREE.Vector3(-Math.sin(view.az), 0, Math.cos(view.az));
+  const fwd = new THREE.Vector3(-Math.cos(view.az), 0, -Math.sin(view.az));
+  view.pan.addScaledVector(right, -dx * unit).addScaledVector(fwd, dy * unit / Math.max(.35, Math.sin(view.el)));
+  placeCamera();
+}
+function zoomBy(f) { view.zoom = Math.min(3.5, Math.max(.45, view.zoom * f)); placeCamera(); }
+const pointers = new Map();
+let gesture = null;
+stage.addEventListener("contextmenu", e => e.preventDefault());
+stage.addEventListener("pointerdown", e => {
+  if (e.target.closest("#viewctl")) return;
+  stage.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  gesture = { moved: false, pan: e.shiftKey || e.button === 2, sx: e.clientX, sy: e.clientY };
+  stage.style.cursor = "grabbing";
+});
+stage.addEventListener("pointermove", e => {
+  const prev = pointers.get(e.pointerId);
+  if (!prev || !gesture) return;
+  const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+  if (Math.abs(e.clientX - gesture.sx) + Math.abs(e.clientY - gesture.sy) > 4) gesture.moved = true;
+  if (pointers.size >= 2) {
+    const other = [...pointers.entries()].find(([id]) => id !== e.pointerId)[1];
+    const before = Math.hypot(prev.x - other.x, prev.y - other.y), after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+    if (before > 0) zoomBy(after / before);
+    panBy(dx / 2, dy / 2);
+  } else if (gesture.pan) panBy(dx, dy);
+  else {
+    view.az += dx * .008;
+    view.el = Math.min(1.35, Math.max(.3, view.el + dy * .005));
+    placeCamera();
+  }
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+});
+function endPointer(e) {
+  if (gesture && !gesture.moved && pointers.size === 1) pick(e);
+  pointers.delete(e.pointerId);
+  if (!pointers.size) { gesture = null; stage.style.cursor = "grab"; }
+}
+stage.addEventListener("pointerup", endPointer);
+stage.addEventListener("pointercancel", endPointer);
+stage.addEventListener("wheel", e => {
+  e.preventDefault();
+  const mouseWheel = e.deltaMode !== 0 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+  if (e.ctrlKey) zoomBy(Math.exp(-e.deltaY * .012));
+  else if (mouseWheel) zoomBy(Math.exp(-e.deltaY * .0015));
+  else panBy(-e.deltaX, -e.deltaY);
+}, { passive: false });
+$("zin").onclick = () => zoomBy(1.2);
+$("zout").onclick = () => zoomBy(1 / 1.2);
+$("vreset").onclick = () => { view.az = Math.PI / 4; view.el = .62; view.zoom = 1; view.pan.set(0, 0, 0); placeCamera(); };
+addEventListener("resize", placeCamera);
+
+/* ========== 點選：右側顯示詳細 ========== */
+const ray = new THREE.Raycaster();
+function pick(e) {
+  if (!renderer || !state) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: -(e.clientY - r.top) / r.height * 2 + 1 }, cam);
+  const hit = ray.intersectObjects(scene.children, true).find(h => h.object.userData.pick);
+  showDetail(hit ? hit.object.userData.pick : null);
+}
+let detailSel = null;
+function titleOf(role) {
+  if (role === "boss") return "使用者確認";
+  const s = state && state.staff.find(x => x.name === role);
+  return s ? s.title : role;
+}
+function showDetail(sel) {
+  detailSel = sel;
+  const el = $("detail"), st = state;
+  if (!sel || !st) { el.style.display = "none"; return; }
+  let html = "";
+  if (sel.kind === "project") {
+    const p = st.projects.find(x => x.name === sel.id);
+    if (!p) { el.style.display = "none"; return; }
+    html = `<h2>專案：${esc(p.name)}</h2><div class="row muted">${esc(p.path)}</div><div class="row">狀態：${STATE_TEXT[p.state]}</div>`;
+    if (p.current) {
+      html += `<div class="row">${esc(p.current.id)}　${esc(p.current.title)}</div><div class="chain">` +
+        p.current.chain.map((r, i) => `<span class="${i === p.current.step ? "now" : ""}">${esc(titleOf(r))}</span>`).join("→") + `</div>`;
+      if (p.current.engine) html += `<div class="row muted">AI 工具：${esc(p.current.engine)}　開始時間：${esc(p.current.since)}</div>`;
+    }
+    if (p.team && p.team.length) html += `<div class="row">成員</div><div class="team">` +
+      p.team.map(m => `<span class="${m.status}">${esc(m.title || m.role)}・${{ working: "執行中", waiting: "等候", done: "已完成" }[m.status]}</span>`).join("") + `</div>`;
+    if (p.bubble) html += `<div class="row">最新狀態：${esc(p.bubble)}</div>`;
+    const c = p.counts || {};
+    html += `<div class="row muted">已完成 ${c.done || 0}　執行中 ${(c.doing || 0) + (c.review || 0)}　佇列 ${c.todo || 0}　待決策 ${c["needs-boss"] || 0}</div>`;
+    html += `<div class="row muted">任務清單：<code>office task list --project ${esc(p.name)}</code></div>`;
+    html += `<div class="actions" style="margin-top:8px"><button id="btn-remove">取消登記此專案</button></div>`;
+  } else if (sel.kind === "staff") {
+    const p = people.get(sel.id), s = p && p.info;
+    if (!s) { el.style.display = "none"; return; }
+    html = `<h2>${esc(s.title)}</h2><div class="row muted">${esc(s.name)}${s.checks ? "　檢查型角色" : ""}</div><div class="row">${esc(s.summary)}</div>`;
+    if (s.proposed) html += `<div class="row">職務研究已完成，尚未核准。核准方式：告知 CEO，或執行 <code>office role approve ${esc(s.name)}</code></div>`;
+    else if (s.busy_in) html += `<div class="row">執行中：${esc(s.busy_in)} 的 ${esc(s.task_id)}（${esc(s.engine)}）</div>`;
+    else if (s.task_id) html += `<div class="row">執行中：${esc(s.task_id)}（${esc(s.engine)}）</div>`;
+    else if (s.wait_in) html += `<div class="row">等候中：${esc(s.wait_in)} 的下一階段</div>`;
+    else html += `<div class="row muted">待命中（AI 工具：${esc(s.engine)}）</div>`;
+  } else {
+    html = `<h2>CEO</h2><div class="row">使用者只需與 CEO 對話。在工作區以任一 AI 工具開啟對話，該對話即為 CEO。</div>` +
+      `<div class="row muted">待決策事項：${st.needs_boss.length} 項，列於下方。</div>`;
+  }
+  el.innerHTML = html;
+  el.style.display = "block";
+  const rm = $("btn-remove");
+  if (rm) rm.onclick = async () => {
+    if (!confirm(`確定要取消登記「${sel.id}」嗎？僅停止指派任務，不會刪除資料夾內的任何檔案。`)) return;
+    try { await post("/api/projects", { action: "remove", name: sel.id }); } catch (err) { alert(err.message); }
+    detailSel = null; el.style.display = "none"; refresh();
+  };
+}
+
+/* ========== 右側清單、標題列 ========== */
+function renderSide(st) {
+  $("company").textContent = st.company || "AI Office";
+  $("n-work").textContent = st.projects.filter(p => p.state === "working").length;
+  $("n-boss").textContent = st.needs_boss.length;
+  $("n-staff").textContent = st.staff.length;
+  $("chip-boss").className = "chip" + (st.needs_boss.length ? " warn" : "");
+  if (st.settings && document.activeElement !== $("mode")) $("mode").value = st.settings.project_mode || "serial";
+  let boss = st.needs_boss.map(w => {
+    let how;
+    if (w.id.startsWith("role:")) how = `核准：告知 CEO，或執行 <code>office role approve ${esc(w.id.slice(5))}</code>`;
+    else if (w.confirm) how = `確認：<code>office task approve ${esc(w.id)}</code>　要求修改：<code>office task reply ${esc(w.id)} 意見</code>`;
+    else how = `回覆：<code>office task reply ${esc(w.id)} 內容</code>，或直接告知 CEO`;
+    return `<div class="item"><b>${esc(w.project ? w.project + "　" : "")}${esc(w.id.startsWith("role:") ? "" : w.id + "　")}${esc(w.title)}</b>` +
+      (w.summary ? `<div>${esc(w.summary)}</div>` : "") + `<div class="how">${how}</div></div>`;
+  }).join("");
+  if (!st.projects.length) boss = `<div class="item"><b>尚未登記任何專案</b><div class="how">請按右上角「新增專案」，或告知 CEO 要加入的資料夾。</div></div>` + boss;
+  $("boss").innerHTML = boss || `<div class="muted">目前沒有待決策事項。</div>`;
+  $("events").innerHTML = st.events.length ? st.events.map(e =>
+    `<div class="ev"><time>${esc((e.ts || "").slice(11, 16))}</time><div>${esc(e.project ? e.project + "　" : "")}${esc(e.text)}</div></div>`).join("")
+    : `<div class="muted">今日尚無活動紀錄。</div>`;
+}
+function renderFallback(st) {
+  $("fallback").innerHTML = `<p class="muted">此瀏覽器不支援 3D 顯示，改以文字呈現。</p>` +
+    st.projects.map(p => `<div class="card" style="margin-bottom:8px"><b>${esc(p.name)}</b>　${STATE_TEXT[p.state]}` +
+      (p.current ? `<div>${esc(titleOf(p.current.role))}：${esc(p.current.title)}</div>` : "") +
+      (p.bubble ? `<div class="muted">${esc(p.bubble)}</div>` : "") + `</div>`).join("");
+}
+
+/* ========== 取得資料 ========== */
+let lastKey = "";
+async function refresh() {
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    const st = await r.json();
+    if (!r.ok) throw new Error(st.error);
+    $("chip-runner").style.display = "none";
+    state = st;
+    renderSide(st);
+    const key = JSON.stringify([st.projects, st.staff, st.proposed, st.needs_boss.length]);
+    if (key !== lastKey) { lastKey = key; applyState(st); if (detailSel) showDetail(detailSel); }
+  } catch (e) { $("chip-runner").style.display = ""; }
+}
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || "操作失敗");
+  return data;
+}
+$("mode").onchange = async () => {
+  try { await post("/api/settings", { project_mode: $("mode").value }); refresh(); }
+  catch (e) { alert(e.message); }
+};
+
+/* ========== 新增專案 ========== */
+async function scan() {
+  const root = $("root").value.trim();
+  $("add-err").textContent = "";
+  if (!root) { $("add-err").textContent = "請輸入資料夾，例如 ~/code"; return; }
+  try {
+    const r = await fetch("/api/candidates?root=" + encodeURIComponent(root));
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error);
+    $("cands").innerHTML = data.candidates.length ? data.candidates.map(c =>
+      `<label><input type="checkbox" value="${esc(c.path)}"> <span>${esc(c.name)}</span> <span class="muted">${c.git ? "git" : ""}</span></label>`).join("")
+      : `<div class="item muted" style="padding:10px">此資料夾下沒有尚未登記的專案。</div>`;
+    post("/api/projects", { action: "root", root }).catch(() => {});
+  } catch (e) { $("add-err").textContent = e.message; }
+}
+$("btn-add").onclick = async () => {
+  $("add-err").textContent = "";
+  $("dlg-add").showModal();
+  try {
+    const data = await (await fetch("/api/candidates")).json();
+    if (data.root) { $("root").value = data.root; scan(); }
+  } catch (e) {}
+};
+$("btn-scan").onclick = scan;
+$("root").addEventListener("keydown", e => { if (e.key === "Enter") scan(); });
+$("btn-cancel").onclick = () => $("dlg-add").close();
+$("btn-confirm").onclick = async () => {
+  const paths = [...document.querySelectorAll("#cands input:checked")].map(i => i.value);
+  if (!paths.length) { $("add-err").textContent = "請至少勾選一個專案"; return; }
+  try {
+    const res = await post("/api/projects", { action: "add", paths });
+    if (res.errors && res.errors.length) $("add-err").textContent = res.errors.join("；");
+    else $("dlg-add").close();
+    refresh();
+  } catch (e) { $("add-err").textContent = e.message; }
+};
+
+if (renderer) buildRoom(1);
+placeCamera();
+frame();
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
