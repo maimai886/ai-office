@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 辦公室</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* 版面：上方總覽列；左邊是樓層（接案／個人）座位卡，右邊是今天的動態 */
+:root {
+  --bg: #f3f4f1; --floor: #e8eae4; --desk: #ffffff; --fg: #1f2622; --muted: #66706a; --line: #d9ddd6;
+  --work: #1f7a55; --work-soft: #dff1e8; --wait: #b25f00; --wait-soft: #fdeed9; --idle: #6b746f; --idle-soft: #eceeea;
+  --ended: #9aa29d; --stale: #8a6d00; --stale-soft: #fff6cf; --accent: #2f5d8a;
+  --f-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; --f-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #141816; --floor: #1b201d; --desk: #222824; --fg: #e3e8e4; --muted: #9aa49e; --line: #2f3632;
+  --work: #5cc795; --work-soft: #1c3329; --wait: #f2a64a; --wait-soft: #3a2a14; --idle: #a4ada8; --idle-soft: #2a302c;
+  --ended: #6c746f; --stale: #e8c84a; --stale-soft: #3a3415; --accent: #8db6e0; color-scheme: dark } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 14px; line-height: 1.6; }
+header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line);
+  padding: 14px max(16px, 3vw); display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+h1 { font-size: 20px; margin: 0; letter-spacing: .04em; }
+.counts { display: flex; flex-wrap: wrap; gap: 8px; }
+.count { padding: 3px 10px; border-radius: 999px; font-size: 13px; background: var(--desk); border: 1px solid var(--line); }
+.count b { font-family: var(--f-mono); margin-left: 4px; }
+.clock { margin-left: auto; color: var(--muted); font-family: var(--f-mono); font-size: 13px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; padding: 20px max(16px, 3vw) 40px; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+.floor { background: var(--floor); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 12px; margin-bottom: 18px; }
+.floor h2 { margin: 0; font-size: 15px; display: flex; gap: 8px; align-items: baseline; }
+.floor h2 span { color: var(--muted); font-size: 12px; font-weight: 400; }
+.desks { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.desk { background: var(--desk); border: 1px solid var(--line); border-top: 4px solid var(--idle); border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px; min-width: 0; }
+.desk.working { border-top-color: var(--work); } .desk.waiting { border-top-color: var(--wait); } .desk.ended { opacity: .6; border-top-color: var(--ended); }
+.desk.stale { border-top-color: var(--stale); }
+.top { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
+.name { font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
+.sub { color: var(--muted); font-size: 12px; font-family: var(--f-mono); overflow-wrap: anywhere; }
+.pill { flex: none; font-size: 12px; padding: 1px 9px; border-radius: 999px; font-weight: 500; }
+.pill.working { background: var(--work-soft); color: var(--work); } .pill.waiting { background: var(--wait-soft); color: var(--wait); }
+.pill.idle { background: var(--idle-soft); color: var(--idle); } .pill.ended { background: var(--idle-soft); color: var(--ended); }
+.pill.stale { background: var(--stale-soft); color: var(--stale); }
+.action { font-size: 14px; overflow-wrap: anywhere; }
+.task { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.helpers { display: flex; flex-wrap: wrap; gap: 6px; }
+.helper { font-size: 12px; padding: 1px 8px; border-radius: 6px; background: var(--idle-soft); color: var(--accent); }
+.meta { color: var(--muted); font-size: 12px; font-family: var(--f-mono); }
+.empty { color: var(--muted); font-size: 13px; padding: 6px 2px; }
+aside { background: var(--desk); border: 1px solid var(--line); border-radius: 12px; padding: 14px; align-self: start; position: sticky; top: 76px; max-height: calc(100vh - 100px); overflow: auto; }
+aside h2 { margin: 0 0 8px; font-size: 15px; }
+.ev { display: grid; grid-template-columns: 44px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.ev:last-child { border-bottom: 0; }
+.ev time { color: var(--muted); font-family: var(--f-mono); font-size: 12px; }
+.ev b { font-weight: 500; }
+.ev .k-waiting { color: var(--wait); } .ev .k-dispatch { color: var(--accent); } .ev .k-task { color: var(--work); }
+.offline { display: none; margin: 0 max(16px, 3vw); padding: 8px 12px; border-radius: 8px; background: var(--wait-soft); color: var(--wait); }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI 辦公室</h1>
+  <div class="counts" id="counts"></div>
+  <div class="clock" id="clock"></div>
+</header>
+<p class="offline" id="offline">連不到辦公室伺服器，畫面停在最後一次的狀態。</p>
+<main>
+  <section id="floors"></section>
+  <aside><h2>今天的動態</h2><div id="events"></div></aside>
+</main>
+<script>
+const STATUS = { working: "工作中", waiting: "等你回覆", idle: "閒置", ended: "已下班" };
+const STALE_MIN = 30;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const parse = t => new Date(String(t).replace(" ", "T"));
+function ago(t, nowT) {
+  const m = Math.max(0, Math.round((nowT - parse(t)) / 60000));
+  if (m < 1) return "剛剛";
+  if (m < 60) return m + " 分鐘前";
+  return Math.floor(m / 60) + " 小時前";
+}
+function render(d) {
+  const nowT = parse(d.now);
+  const list = d.sessions.map(s => {
+    const stale = s.status === "working" && (nowT - parse(s.updated_at)) / 60000 > STALE_MIN;
+    return { ...s, view: stale ? "stale" : s.status };
+  });
+  const n = k => list.filter(s => s.view === k).length;
+  document.getElementById("counts").innerHTML =
+    `<span class="count">工作中<b>${n("working")}</b></span><span class="count">等你回覆<b>${n("waiting")}</b></span>` +
+    `<span class="count">閒置<b>${n("idle")}</b></span>` + (n("stale") ? `<span class="count">可能卡住<b>${n("stale")}</b></span>` : "") +
+    `<span class="count">剛下班<b>${n("ended")}</b></span>`;
+  const areas = ["接案", "個人", "其他"];
+  document.getElementById("floors").innerHTML = areas.map(area => {
+    const desks = list.filter(s => s.area === area);
+    if (area === "其他" && !desks.length) return "";
+    const order = { waiting: 0, stale: 1, working: 2, idle: 3, ended: 4 };
+    desks.sort((a, b) => order[a.view] - order[b.view] || a.project.localeCompare(b.project));
+    return `<div class="floor"><h2>${area}<span>${desks.filter(s => s.view !== "ended").length} 人在座位上</span></h2>` +
+      (desks.length ? `<div class="desks">${desks.map(s => desk(s, nowT)).join("")}</div>` : `<div class="empty">這層目前沒有人。在這區的專案資料夾開 Claude，就會出現在這裡。</div>`) +
+      `</div>`;
+  }).join("");
+  document.getElementById("events").innerHTML = d.events.length ? d.events.map(e =>
+    `<div class="ev"><time>${esc(e.ts.slice(11, 16))}</time><div><b>${esc(e.project)}</b> <span class="k-${esc(e.kind)}">${esc(e.text)}</span></div></div>`).join("")
+    : `<div class="empty">今天還沒有動態。</div>`;
+}
+function desk(s, nowT) {
+  const label = s.view === "stale" ? "可能卡住" : STATUS[s.status] || s.status;
+  const helpers = (s.agents || []).map(a => `<span class="helper" title="${esc(a.desc)}">${esc(a.name)}${a.background ? "（背景）" : ""}</span>`).join("");
+  return `<article class="desk ${esc(s.view)}">
+    <div class="top"><div><div class="name">${esc(s.project)}</div>${s.sub ? `<div class="sub">${esc(s.sub)}</div>` : ""}</div>
+    <span class="pill ${esc(s.view)}">${label}</span></div>
+    <div class="action">${esc(s.action)}</div>
+    ${s.task ? `<div class="task">任務：${esc(s.task)}</div>` : ""}
+    ${helpers ? `<div class="helpers">${helpers}</div>` : ""}
+    <div class="meta">上班 ${esc(s.started_at.slice(11, 16))} · 更新 ${ago(s.updated_at, nowT)}</div>
+  </article>`;
+}
+async function tick() {
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    render(await r.json());
+    document.getElementById("offline").style.display = "none";
+  } catch (e) {
+    document.getElementById("offline").style.display = "block";
+  }
+  document.getElementById("clock").textContent = new Date().toLocaleTimeString("zh-TW", { hour12: false });
+}
+tick();
+setInterval(tick, 2000);
+</script>
+</body>
+</html>

@@ -1,24 +1,21 @@
-# NodeJs-線上圖書管理系統後端
+# AI 辦公室
 
-> 主實現book-server的後端處理，如:資料庫交互增刪改查、身分驗證、各種邏輯處裡等等
+看這台 Mac 上所有 Claude Code 對話現在在做什麼。每個對話是一個員工，分「接案」「個人」兩層樓。
 
-### Prerequisites 設置
-MySQL,express,joi,cors,nodemon...
+- 網頁：http://127.0.0.1:8790 （只有本機連得到）
+- 安裝：`bash setup.sh`（複製到 ~/Library/Application Support/ai-office 執行、加自動回報、開機自動啟動）。macOS 不准背景程式讀寫桌面，所以實際執行的那份不在這個資料夾。改了程式要再跑一次 setup.sh 才會生效
+- 移除：`bash setup.sh --remove`
 
-## Getting Started 使用指南
+## 怎麼運作
+1. `hooks/report.py`：Claude Code 每次開始、收到任務、讀改檔、跑指令、派共用員工、等你回覆、結束時，送一句摘要給伺服器。只送摘要，不送程式碼內容；伺服器沒開也不會卡住對話。
+2. `server.py`：只用 Python 內建模組，記在 `data/office.db`，紀錄留 7 天。
+3. `web/index.html`：每 2 秒更新一次。
 
-npm install
-
-nodemon app.js
-
-
-
-### Usage example 範例
-
-有真正接口，數據庫使用MySql
-會驗證數據庫中的註冊資料後，生成token才能登入。
-
-
-## Authors 关于作者
-
-* **Mai** - *Initial work* - 
+## 狀態燈
+| 燈 | 意思 |
+|---|---|
+| 工作中 | 正在讀檔、改檔、跑指令或等共用員工回報 |
+| 等你回覆 | 一輪做完，或要你允許某個動作 |
+| 閒置 | 開著但還沒交代事情 |
+| 可能卡住 | 工作中超過 30 分鐘沒有任何動作 |
+| 已下班 | 對話關掉了（保留 2 小時） |
