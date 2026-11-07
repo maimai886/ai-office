@@ -1,0 +1,218 @@
+# AI Office 使用手冊
+
+AI Office 把你電腦上的 AI 命令列工具（Claude Code、Codex、Gemini、Cursor）當成一間公司的員工。你只跟 CEO 講要做什麼，CEO 開任務，`office run` 把任務派給對的員工，員工做完自動交接給下一位，需要你決定時停下來等你。
+
+## 1. 需要什麼
+
+- macOS 或 Linux。
+- 至少一個已經登入、可以用的 AI 命令列工具：`claude`、`codex`、`gemini` 或 `cursor-agent`。
+- 不用裝 Python、Node 或其他執行環境。
+- 專案建議都放在 git 裡，員工改了什麼才看得出來。
+
+## 2. 安裝
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/maimai886/ai-office/main/install.sh | sh
+```
+
+腳本會判斷平台，把 `office` 放進 `~/.local/bin`。也可以到 GitHub Releases 下載對應平台的壓縮檔，解開後自己放進 PATH。
+
+確認裝好：
+
+```bash
+office --version
+```
+
+`~/.local/bin` 不在 PATH 時，把 `export PATH="$HOME/.local/bin:$PATH"` 加進 `~/.zshrc`。
+
+macOS 擋下手動下載的檔案、說「無法驗證開發者」時，執行：
+
+```bash
+xattr -d com.apple.quarantine ~/.local/bin/office
+```
+
+## 3. 建立公司（只做一次）
+
+```bash
+office init
+```
+
+精靈會依序問：
+
+1. 公司資料夾放哪裡（預設 `~/ai-company`）。
+2. 公司名稱。
+3. 偵測到哪些 AI 工具，員工預設用哪一個。
+4. CEO 加新員工前要不要先問你（預設：要）。
+5. 同時最多幾個員工在跑（預設 2）。
+
+不想回答問題可以一次給完：
+
+```bash
+office init --dir ~/ai-company --name 我的公司 --engine claude --hiring ask --parallel 2 --yes
+```
+
+完成後公司資料夾裡有：
+
+| 檔案 | 用途 |
+|---|---|
+| `office.json` | 公司設定 |
+| `AGENTS.md`、`CLAUDE.md`、`GEMINI.md` | CEO 的工作說明，各家 AI 工具會自動讀 |
+| `rules.md` | 所有員工都要遵守的公司規則 |
+| `roles/` | 員工名冊，一開始只有 CEO |
+| `workflows/` | 流程範本（寫程式、先研究再做、寫文章） |
+| `board/` | 任務板，每個任務一個檔案 |
+| `log/` | 每次執行的紀錄 |
+
+`office` 找公司資料夾的順序：環境變數 `OFFICE_HOME` → 目前資料夾往上找 `office.json` → `~/ai-company`。
+
+## 4. 登記專案
+
+```bash
+office project add ~/code/shop --name shop --priority high --notes "接案，客戶 A"
+office project add ~/code/blog
+office project list
+```
+
+一次登記一個資料夾底下的所有專案，會逐一問要不要加入：
+
+```bash
+office project scan ~/code
+```
+
+## 5. 寫公司規則（建議）
+
+編輯公司資料夾的 `rules.md`，例如：
+
+```markdown
+- 用繁體中文回報。
+- 測試資料庫一次只能一個專案重置。
+- 接案專案優先。
+```
+
+## 6. 開工
+
+開一個終端機視窗，讓調度器一直跑：
+
+```bash
+office run
+```
+
+畫面會印出派工和回報。辦公室網頁在 `http://127.0.0.1:8790`，可以看到每位員工在做什麼。不要網頁就加 `--no-web`，換埠號用 `--port`。
+
+## 7. 跟 CEO 講話
+
+再開一個終端機視窗，在公司資料夾開 AI 對話，這個對話就是 CEO：
+
+```bash
+cd ~/ai-company
+claude          # 或 codex、gemini
+```
+
+直接講你要什麼：
+
+> shop 的登入頁加上忘記密碼；blog 的首頁載入太慢，先查原因再修。
+
+CEO 會開任務、排好交接順序，`office run` 就會派出去。
+
+## 8. 看進度
+
+```bash
+office status
+```
+
+```
+專案  狀態    目前作業                                    待決策事項
+shop  執行中  審查員（codex）：忘記密碼，已執行 3 分鐘        —
+blog  待決策  —                                           T0011：研究員找到 2 個方案，請選 A 或 B
+```
+
+狀態有：閒置、佇列中、執行中、受阻、待決策。下面還會列出所有等你決定的任務。也可以打開辦公室網頁，或直接問 CEO「現在進度如何」。
+
+## 9. 處理「等老闆」
+
+員工需要你決定、或檢查來回太多輪時，任務會停在「等老闆」。
+
+```bash
+office task show T0011                 # 看全文
+office task reply T0011 "用方案 A"      # 回覆後任務回到待派
+office task approve T0011              # 直接通過，流程繼續
+```
+
+或直接跟 CEO 說「T0011 用方案 A」。
+
+## 10. 員工
+
+一開始只有 CEO。要新員工時，跟 CEO 說要什麼樣的人，或自己加：
+
+```bash
+office role list --library            # 看角色範本庫
+office role add writer                # 開職務研究任務
+office role add translator --desc "中英翻譯"   # 範本庫沒有的角色也可以
+office role approve writer            # 研究完成後核准，正式加入
+office role import <檔案或網址>         # 匯入別人分享的角色
+office role remove writer             # 移除（角色檔移到 roles/retired/，不刪除）
+```
+
+角色範本庫有：CEO、設計師、編輯、工程師、職務研究員、研究員、審查員、測試員、驗證員、寫手。
+
+`role add` 會先開一個職務研究任務，職務研究員調查這個職務實際怎麼做事，寫好角色檔；範本庫有的角色會拿範本當參考。`hiring` 是 `ask` 時要你 `role approve` 才加入，是 `auto` 時研究完直接加入。
+
+## 11. 手動開任務（不經過 CEO）
+
+```bash
+office task add --project shop --role engineer --then reviewer,boss \
+  --title "加忘記密碼" --body "登入頁加忘記密碼連結，寄重設信"
+```
+
+| 參數 | 意思 |
+|---|---|
+| `--then a,b,boss` | 做完依序交給誰；`boss` 代表最後給你確認 |
+| `--workflow W` | 直接套流程範本，例如 `code-change` |
+| `--after T0001,T0002` | 等這些任務完成才開始 |
+| `--engine codex` | 這個任務指定用哪家 AI |
+| `--body-file 檔案` | 任務內容從檔案讀，`-` 代表從標準輸入讀 |
+
+存一個自己的流程範本：
+
+```bash
+office workflow save my-flow --title "寫完先審再給我" --steps engineer,reviewer,boss
+office workflow list
+```
+
+## 12. 其他常用指令
+
+| 指令 | 做什麼 |
+|---|---|
+| `office task list [--project shop] [--status todo] [--all]` | 列任務 |
+| `office task cancel T0007` | 取消（正在跑的會停掉） |
+| `office task retry T0007` | 失敗或卡住的任務重跑 |
+| `office project remove shop` | 取消登記（不刪專案檔案） |
+| `office config get` | 看所有設定 |
+| `office config set max_parallel 3` | 改設定 |
+| `office doctor` | 檢查設定、AI 工具、專案資料夾是否都正常 |
+
+可以改的設定：
+
+| 設定 | 預設 | 意思 |
+|---|---|---|
+| `max_parallel` | 2 | 同時最多幾個員工在跑 |
+| `hiring` | ask | 加新員工前要不要先問你；`auto` 直接加 |
+| `default_engine` | claude | 員工預設用哪家 AI |
+| `max_rounds` | 3 | 檢查沒過最多退回幾輪，超過就等老闆 |
+| `task_timeout_minutes` | 30 | 單一任務最多跑多久 |
+| `project_mode` | serial | 同專案任務一個一個跑；`parallel` 讓只讀角色可以同時跑 |
+
+## 13. 停止與移除
+
+- 停止：在 `office run` 的視窗按 Ctrl-C。正在跑的員工會被停掉，任務回到待派。
+- 移除：刪掉 `office` 執行檔。公司資料夾是你的資料，要不要刪自己決定。AI Office 不改動任何 AI 工具的全域設定。
+
+## 14. 常見問題
+
+| 問題 | 解法 |
+|---|---|
+| 任務一直是「待派」 | 跑 `office doctor`；確認 `office run` 開著、專案沒有別的任務在跑、沒超過同時上限 |
+| 員工說沒權限 | 該引擎的指令權限不夠，改 `office.json` 的 `engines` |
+| 想讓某個任務用別家 AI | `office task add --engine codex`，或任務檔 `engine:` 填 `codex` |
+| CEO 一直問要不要加人 | `office config set hiring auto` |
+| 用量花太快 | `office config set max_parallel 1`，或請 CEO 排比較短的交接順序 |

@@ -67,8 +67,8 @@ docs/manual.md、README.md        手冊
 - `config.Config`、`config.Project{Name,Path,Priority,Notes}`、`config.Engine{Edit,Readonly []string; PromptVia string}`
 - `config.Default(name string) *Config`、`config.Load(path) (*Config, error)`、`(*Config).Save(path) error`、`config.Expand(p string) string`（處理 `~`）、`(*Config).Project(name) (*Project, bool)`、`(*Config).EngineFor(roleEngine, taskEngine string) string`
 
-- [ ] 測試：Parse 有檔頭／沒檔頭／值含冒號；List 各種格式；Render 後再 Parse 結果相同；Default 有 claude/codex/gemini/cursor 四個引擎、hiring=ask、max_parallel=2；Save→Load 往返；Expand `~/x`；EngineFor 優先順序：任務 > 角色 > 預設。
-- [ ] 跑測試看到失敗 → 實作 → 全部通過。
+- [x] 測試：Parse 有檔頭／沒檔頭／值含冒號；List 各種格式；Render 後再 Parse 結果相同；Default 有 claude/codex/gemini/cursor 四個引擎、hiring=ask、max_parallel=2；Save→Load 往返；Expand `~/x`；EngineFor 優先順序：任務 > 角色 > 預設。
+- [x] 跑測試看到失敗 → 實作 → 全部通過。
 
 ### Task 2: 任務檔
 
@@ -84,8 +84,8 @@ docs/manual.md、README.md        手冊
 - `(*Task).AddDiscussion(when, who, text string)`
 - `board.Find(tasks []*Task, id string) *Task`
 
-- [ ] 測試：完整任務檔往返；三個區段（交代、討論、回報）正確切開；`then`、`after` 清單；LoadAll 跳過壞檔並回報；NextID 在空資料夾是 T0001、有 T0007 時是 T0008；AddDiscussion 加一行。
-- [ ] 失敗 → 實作 → 通過。
+- [x] 測試：完整任務檔往返；三個區段（交代、討論、回報）正確切開；`then`、`after` 清單；LoadAll 跳過壞檔並回報；NextID 在空資料夾是 T0001、有 T0007 時是 T0008；AddDiscussion 加一行。
+- [x] 失敗 → 實作 → 通過。
 
 ### Task 3: 角色、名冊、流程範本、角色庫
 
@@ -100,8 +100,8 @@ docs/manual.md、README.md        手冊
 - `roster.Workflow{Name, Title string; Steps []string; Body string}`、`roster.Workflows(companyDir)`、`roster.GetWorkflow`、`roster.SaveWorkflow(companyDir, name, title string, steps []string) error`
 - `assets.FS embed.FS`
 
-- [ ] 測試：角色庫 9 個都能解析、只有 ceo 沒有 mode 要求；Hire 後 Hired 有它；重複 Hire 報錯；Propose→Approve 從 proposed 移到 roles；Fire 移到 retired；Import 本機檔；不合法角色名（含 `/`）拒絕；流程範本 3 個可讀、SaveWorkflow 後可讀回。
-- [ ] 失敗 → 實作（角色庫內容依 design.md 6.4，只寫工作，不含個人資料）→ 通過。
+- [x] 測試：角色庫 9 個都能解析、只有 ceo 沒有 mode 要求；Hire 後 Hired 有它；重複 Hire 報錯；Propose→Approve 從 proposed 移到 roles；Fire 移到 retired；Import 本機檔；不合法角色名（含 `/`）拒絕；流程範本 3 個可讀、SaveWorkflow 後可讀回。
+- [x] 失敗 → 實作（角色庫內容依 design.md 6.4，只寫工作，不含個人資料）→ 通過。
 
 ### Task 4: 回報解析
 
@@ -112,8 +112,8 @@ docs/manual.md、README.md        手冊
 - `report.Parse(output string) (*Report, bool)`：取**最後一個**回報區塊；result 不是 done/blocked/needs-boss 時當 blocked。
 - `report.Tail(output string, n int) string`
 
-- [ ] 測試：只有回報；回報加兩個 NEW-TASK；前面有雜訊與舊回報時取最後一個；沒有區塊回傳 false；issues 數字；缺 issues 時 HasIssues=false；不合法 result。
-- [ ] 失敗 → 實作 → 通過。
+- [x] 測試：只有回報；回報加兩個 NEW-TASK；前面有雜訊與舊回報時取最後一個；沒有區塊回傳 false；issues 數字；缺 issues 時 HasIssues=false；不合法 result。
+- [x] 失敗 → 實作 → 通過。
 
 ### Task 5: 交接（純函式）
 
@@ -136,8 +136,8 @@ docs/manual.md、README.md        手冊
 5. BossApprove：去掉 `then` 開頭的 boss，照規則 3 繼續。
 6. BossRevise：開修正任務給上一棒，交代附老闆意見，then = [boss 之前的檢查者…] 照原順序。
 
-- [ ] 測試：writer→editor→boss 整串：writer 做完開 editor；editor issues=2 開 writer 修正 round 2；修正做完開 editor；editor issues=0 → needs-boss；BossApprove → 全串 done。max_rounds 超過 → needs-boss。then 空直接 done。blocked、needs-boss。NEW-TASK 開任務。
-- [ ] 失敗 → 實作 → 通過。
+- [x] 測試：writer→editor→boss 整串：writer 做完開 editor；editor issues=2 開 writer 修正 round 2；修正做完開 editor；editor issues=0 → needs-boss；BossApprove → 全串 done。max_rounds 超過 → needs-boss。then 空直接 done。blocked、needs-boss。NEW-TASK 開任務。
+- [x] 失敗 → 實作 → 通過。
 
 ### Task 6: 引擎、事件紀錄
 
@@ -149,8 +149,8 @@ docs/manual.md、README.md        手冊
 - `engine.Available(e config.Engine) bool`（第一個字在 PATH 或是存在的路徑）
 - `events.Event{TS, Task, Project, Role, Kind, Text string}`、`events.Append(dir string, e Event) error`、`events.Recent(dir string, n int) []Event`
 
-- [ ] 測試：BuildPrompt 含角色說明、規則、任務、相關回報、回報格式；Run 用 `/bin/sh -c` 假引擎 stdin 與 arg 兩種送法；逾時回傳 context 錯誤且子程式被停；Available；events 寫三筆讀回兩筆。
-- [ ] 失敗 → 實作 → 通過。
+- [x] 測試：BuildPrompt 含角色說明、規則、任務、相關回報、回報格式；Run 用 `/bin/sh -c` 假引擎 stdin 與 arg 兩種送法；逾時回傳 context 錯誤且子程式被停；Available；events 寫三筆讀回兩筆。
+- [x] 失敗 → 實作 → 通過。
 
 ### Task 7: 調度器
 
@@ -161,7 +161,7 @@ docs/manual.md、README.md        手冊
 - `runner.Runner{C *company.Company; Now func() time.Time}`、`runner.New(c) *Runner`、`(*Runner).Tick(ctx) error`（掃一次、派工、不等完成）、`(*Runner).Wait()`、`(*Runner).Recover() error`、`(*Runner).Running() []RunInfo`、`runner.RunInfo{TaskID, Project, Role, Engine string; Since time.Time}`
 - 派工條件依 design.md 7.3；執行流程依 8.1；結束後呼叫 handoff.Next 並存檔、寫事件。
 
-- [ ] 測試（用假引擎劇本，不花 AI 用量）：
+- [x] 測試（用假引擎劇本，不花 AI 用量）：
   - 兩個專案同時派出，第三個等待（max_parallel=2）。
   - 同專案一次一個。
   - after 未完成不派。
@@ -172,7 +172,7 @@ docs/manual.md、README.md        手冊
   - 沒有回報區塊 → blocked。
   - Recover：doing 但沒在跑 → 回到 todo。
   - 專案資料夾是 git 時回報附上改動檔案。
-- [ ] 失敗 → 實作 → 通過。
+- [x] 失敗 → 實作 → 通過。
 
 ### Task 8: office 指令與公司範本
 
@@ -189,8 +189,8 @@ docs/manual.md、README.md        手冊
 - `office doctor`：設定、AI 工具、專案資料夾、名冊
 - `office --version`
 
-- [ ] 測試：在暫存資料夾 init（--yes）後檔案齊全；project add/list/remove；task add 檢查角色不存在時報錯並列名冊、套 workflow 得到正確 then；reply 讓 needs-boss 回到 todo 並附老闆回覆；approve 走 BossApprove；status 輸出含專案名；role hire/fire。
-- [ ] 失敗 → 實作 → 通過。
+- [x] 測試：在暫存資料夾 init（--yes）後檔案齊全；project add/list/remove；task add 檢查角色不存在時報錯並列名冊、套 workflow 得到正確 then；reply 讓 needs-boss 回到 todo 並附老闆回覆；approve 走 BossApprove；status 輸出含專案名；role hire/fire。
+- [x] 失敗 → 實作 → 通過。
 
 ### Task 9: 3D 辦公室網頁
 
@@ -203,15 +203,15 @@ docs/manual.md、README.md        手冊
 
 網頁內容：依 design.md 11.2–11.4 與已確認的示意：正交相機、拖曳旋轉、滾輪縮放、兩面牆、窗戶天色跟時間、白板、時鐘、門；CEO 區、休息區（沙發、茶几、植物）、專案桌依專案數自動排列；角色由名稱決定動物與顏色；工作中坐在桌前打字、檢查型站桌邊拿板夾、休息看書喝咖啡午睡；交接時走路；泡泡顯示 summary；側欄「等老闆」與「今天的動態」；點角色或桌子顯示詳細；不支援 WebGL 時顯示文字狀態表；減少動態效果時停掉晃動。
 
-- [ ] 測試：BuildState 對假公司資料夾輸出正確的專案、目前任務、等老闆、員工忙碌狀態；`/api/state` 回 JSON；`/` 回 HTML 且引用 `/three.min.js`。
-- [ ] 失敗 → 實作 → 通過；用瀏覽器實際打開截圖確認。
+- [x] 測試：BuildState 對假公司資料夾輸出正確的專案、目前任務、等老闆、員工忙碌狀態；`/api/state` 回 JSON；`/` 回 HTML 且引用 `/three.min.js`。
+- [x] 失敗 → 實作 → 通過；用瀏覽器實際打開截圖確認。
 
 ### Task 10: 整合、實機、手冊、發布
 
 **Files:** Create `internal/cli/e2e_test.go`、`opensource_test.go`、`docs/manual.md`、`README.md`、`install.sh`、`.goreleaser.yaml`、`docs/e2e.md`
 
-- [ ] 整合測試：init → project add 兩個 → role hire → task add（含 then）→ 用假引擎跑 `office run` 直到全部完成 → status 正確。
-- [ ] 開源檢查測試：掃 repo 所有文字檔，不能出現 `/Users/`、`/home/` 後接帳號名。
+- [x] 整合測試：init → project add 兩個 → role hire → task add（含 then）→ 用假引擎跑 `office run` 直到全部完成 → status 正確。
+- [x] 開源檢查測試：掃 repo 所有文字檔，不能出現 `/Users/`、`/home/` 後接帳號名。
 - [ ] 實機：用 Claude 跑一個小專案的 engineer→reviewer 一串，結果寫進 `docs/e2e.md`。
-- [ ] 手冊：把 design.md 第 15 章整理成 `docs/manual.md`；README 放一句話介紹、截圖、安裝、快速開始。
-- [ ] 發布：`.goreleaser.yaml`（darwin amd64/arm64、linux amd64/arm64）、`install.sh`（判斷平台、下載、放 `~/.local/bin`）。實際發布到 GitHub 等老闆決定帳號。
+- [x] 手冊：把 design.md 第 15 章整理成 `docs/manual.md`；README 放一句話介紹、截圖、安裝、快速開始。
+- [x] 發布：`.goreleaser.yaml`（darwin amd64/arm64、linux amd64/arm64）、`install.sh`（判斷平台、下載、放 `~/.local/bin`）。實際發布到 GitHub 等老闆決定帳號。
