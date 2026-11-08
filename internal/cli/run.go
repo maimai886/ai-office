@@ -6,10 +6,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"os"
 	"os/signal"
 	"strconv"
-	"syscall"
 	"time"
 
 	"github.com/maimai886/ai-office/internal/company"
@@ -33,7 +31,7 @@ func cmdRun(c *ctx, co *company.Company, args []string) error {
 	r := runner.New(co)
 	r.Recover()
 
-	ctx, stop := signal.NotifyContext(baseContext(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(baseContext(), stopSignals()...)
 	defer stop()
 
 	var srv *http.Server

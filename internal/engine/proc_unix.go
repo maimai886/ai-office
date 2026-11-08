@@ -17,3 +17,6 @@ func setGroup(cmd *exec.Cmd) {
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
 }
+
+// afterStart 在 unix 不需要額外動作，程式群組已在啟動前設好。
+func afterStart(cmd *exec.Cmd) {}

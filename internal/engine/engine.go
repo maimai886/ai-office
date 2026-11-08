@@ -101,7 +101,10 @@ func Run(ctx context.Context, e config.Engine, readonly bool, prompt, dir, logPa
 	var buf bytes.Buffer
 	w := io.MultiWriter(&buf, logf)
 	cmd.Stdout, cmd.Stderr = w, w
-	err = cmd.Run()
+	if err = cmd.Start(); err == nil {
+		afterStart(cmd)
+		err = cmd.Wait()
+	}
 	if ctx.Err() != nil {
 		return buf.String(), ctx.Err()
 	}

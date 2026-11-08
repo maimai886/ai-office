@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/maimai886/ai-office/internal/config"
 )
@@ -94,7 +93,7 @@ func Lock(dir string) (func(), error) {
 	path := filepath.Join(dir, ".office.lock")
 	if data, err := os.ReadFile(path); err == nil {
 		pid, _ := strconv.Atoi(strings.TrimSpace(string(data)))
-		if pid > 0 && pid != os.Getpid() && syscall.Kill(pid, 0) == nil {
+		if pid > 0 && pid != os.Getpid() && processAlive(pid) {
 			return nil, fmt.Errorf("排程器已在執行中（PID %d）", pid)
 		}
 	}
