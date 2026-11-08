@@ -65,6 +65,81 @@ dialog input[type=text] { width: 100%; font: inherit; padding: 6px 8px; border-r
 .cands label:first-child { border-top: 0; }
 .err { color: var(--bad); font-size: 13px; min-height: 18px; }
 .actions { display: flex; gap: 8px; justify-content: flex-end; }
+[hidden] { display: none !important; }
+input[type=text], input[type=number], input[type=time], input[type=password], textarea {
+  font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; min-width: 0; }
+textarea { resize: vertical; }
+.msg { font-size: 12px; min-height: 16px; color: var(--muted); }
+.msg.ok { color: var(--ok); }
+.msg.bad { color: var(--bad); }
+.row { font-size: 13px; margin: 4px 0; line-height: 1.55; }
+/* 側欄分頁 */
+.tabs { display: flex; gap: 6px; }
+.tabs button { flex: 1; border-radius: 999px; }
+.tabs button.on { background: var(--accent-bg); color: var(--accent); border-color: transparent; font-weight: 600; }
+.pane { display: grid; gap: 12px; align-content: start; }
+/* 聊天 */
+.chatcard { display: flex; flex-direction: column; height: calc(100vh - 128px); min-height: 360px; }
+#chatlist { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding-bottom: 6px; }
+.chat-m { font-size: 13px; line-height: 1.55; background: var(--bg); border-radius: 10px; padding: 6px 9px; }
+.chat-m.me { background: var(--accent-bg); }
+.chat-m .head { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+.chat-m .head time { margin-left: auto; color: var(--muted); }
+.chat-m .text { white-space: pre-wrap; word-break: break-word; }
+.chat-sys { font-size: 11px; color: var(--muted); text-align: center; white-space: pre-wrap; word-break: break-word; }
+.tag { font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--warn-bg); color: var(--warn); }
+.tag.answer { background: var(--ok-bg); color: var(--ok); }
+.chatbox { position: relative; display: flex; gap: 6px; align-items: flex-end; border-top: 1px solid var(--line); padding-top: 8px; }
+.chatbox textarea { flex: 1; }
+#mention { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 4px; max-height: 200px; overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.15); z-index: 5; }
+#mention button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: transparent; padding: 6px 10px; }
+#mention button.on { background: var(--accent-bg); }
+/* 工作日誌 */
+.card h2 .sub { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 6px; }
+.card h2 .right { float: right; font-size: 12px; padding: 1px 8px; }
+.logitem { display: block; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; padding: 6px 2px; font-size: 13px; line-height: 1.5; }
+.logitem:first-child { border-top: 0; }
+.logitem:hover { background: var(--bg); }
+#dlg-log { width: min(920px, 94vw); }
+#log-body { font-family: ui-monospace, Menlo, monospace; font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+  max-height: 70vh; overflow: auto; background: var(--bg); border-radius: 8px; padding: 10px; margin: 8px 0 0; }
+/* 設定抽屜 */
+#drawer-bg { position: fixed; inset: 0; background: rgba(40, 30, 20, .35); z-index: 19; }
+#drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); background: var(--bg); border-left: 1px solid var(--line);
+  overflow: auto; padding: 14px; z-index: 20; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; box-shadow: -6px 0 24px rgba(0,0,0,.18); }
+.dhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dhead h2 { margin: 0; font-size: 16px; }
+.set-row { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 2px 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.set-row:first-child { border-top: 0; padding-top: 0; }
+.set-row .msg { grid-column: 1 / -1; min-height: 0; }
+.set-row input, .set-row select { width: 100%; }
+.tablewrap { overflow-x: auto; max-width: 100%; }
+table { border-collapse: collapse; width: 100%; font-size: 12px; }
+th, td { text-align: left; padding: 6px 4px; border-top: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; border-top: 0; white-space: nowrap; }
+td.nw { white-space: nowrap; }
+td.desc { min-width: 120px; }
+td.ops { white-space: nowrap; }
+td.ops button { display: block; width: 100%; font-size: 12px; padding: 2px 7px; margin: 0 0 3px; }
+.form { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px 10px; align-items: center; font-size: 13px; margin-top: 10px; }
+.form > label { color: var(--muted); }
+.form .full { grid-column: 1 / -1; }
+.days { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.days label { display: flex; gap: 3px; align-items: center; }
+.steps { margin: 0 0 8px; padding-left: 20px; font-size: 13px; line-height: 1.7; }
+.line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.line input { flex: 1; }
+@media (max-width: 900px) { .chatcard { height: 70vh; } }
+@media (max-width: 640px) {
+  #stage { height: 40vh; min-height: 220px; }
+  aside { padding: 10px; }
+  #drawer { width: 100vw; border-left: 0; }
+  .set-row { grid-template-columns: 1fr; }
+  td.nw { white-space: normal; }
+  td.desc { min-width: 90px; }
+  #hint { display: none; }
+}
 </style>
 </head>
 <body>
@@ -82,6 +157,7 @@ dialog input[type=text] { width: 100%; font: inherit; padding: 6px 8px; border-r
     </select>
   </label>
   <button class="primary" id="btn-add">新增專案</button>
+  <button id="btn-settings">設定</button>
 </header>
 <main>
   <div id="stage">
@@ -90,9 +166,27 @@ dialog input[type=text] { width: 100%; font: inherit; padding: 6px 8px; border-r
     <div id="fallback"></div>
   </div>
   <aside>
-    <div class="card" id="detail" style="display:none"></div>
-    <div class="card"><h2>待決策事項</h2><div id="boss"></div></div>
-    <div class="card"><h2>活動紀錄</h2><div id="events"></div></div>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="board" class="on" aria-selected="true">待決策／活動紀錄</button>
+      <button type="button" role="tab" data-tab="chat" aria-selected="false">聊天</button>
+    </div>
+    <div class="pane" id="pane-board">
+      <div class="card" id="detail" style="display:none"></div>
+      <div class="card" id="logcard" style="display:none"><h2>工作日誌<span class="sub" id="log-sub"></span><button type="button" class="right" id="log-reload">重新整理</button></h2><div id="loglist"></div></div>
+      <div class="card"><h2>待決策事項</h2><div id="boss"></div></div>
+      <div class="card"><h2>活動紀錄</h2><div id="events"></div></div>
+    </div>
+    <div class="pane" id="pane-chat" hidden>
+      <div class="card chatcard">
+        <div id="chatlist"><div class="muted" id="chat-empty">讀取中…</div></div>
+        <div class="err" id="chat-err"></div>
+        <div class="chatbox">
+          <div id="mention" hidden></div>
+          <textarea id="chatin" rows="2" placeholder="輸入訊息，打 @ 可指定成員" title="Enter 送出，Shift＋Enter 換行"></textarea>
+          <button type="button" class="primary" id="chatsend">送出</button>
+        </div>
+      </div>
+    </div>
   </aside>
 </main>
 
@@ -105,6 +199,46 @@ dialog input[type=text] { width: 100%; font: inherit; padding: 6px 8px; border-r
   <div class="err" id="add-err"></div>
   <div class="actions"><button id="btn-cancel">取消</button><button class="primary" id="btn-confirm">登記勾選的專案</button></div>
 </dialog>
+
+<dialog id="dlg-log">
+  <div class="dhead"><h2 id="log-title">工作日誌</h2><button type="button" id="log-close">關閉</button></div>
+  <pre id="log-body"></pre>
+</dialog>
+
+<div id="drawer-bg" hidden></div>
+<section id="drawer" hidden aria-label="設定">
+  <div class="dhead"><h2>設定</h2><button type="button" id="drawer-close">關閉</button></div>
+  <div class="card"><h2>一般設定</h2><div id="set-form"></div></div>
+  <div class="card">
+    <h2>定時任務</h2>
+    <div id="sch-list"></div>
+    <div class="msg" id="sch-msg"></div>
+    <form class="form" id="sch-form">
+      <b class="full">新增定時任務</b>
+      <label for="sch-project">專案</label><select id="sch-project"></select>
+      <label for="sch-role">角色</label><select id="sch-role"></select>
+      <label for="sch-title">標題</label><input type="text" id="sch-title" placeholder="例如：每週整理待辦">
+      <label for="sch-body">內容</label><textarea id="sch-body" rows="3" placeholder="要交代的工作內容"></textarea>
+      <label for="sch-kind">時間</label>
+      <select id="sch-kind">
+        <option value="daily">每天</option>
+        <option value="weekly">每週幾</option>
+        <option value="hourly">每小時</option>
+        <option value="cron">自訂 cron</option>
+      </select>
+      <span></span>
+      <div id="sch-when">
+        <span id="w-time"><input type="time" id="sch-time" value="09:00"></span>
+        <div class="days" id="w-days" hidden></div>
+        <span id="w-min" hidden>每小時的第 <input type="number" id="sch-min" min="0" max="59" value="0" style="width:70px"> 分</span>
+        <span id="w-cron" hidden><input type="text" id="sch-cron" placeholder="分 時 日 月 星期，例如 0 9 * * 1-5" style="width:100%"></span>
+      </div>
+      <span></span><div><button type="submit" class="primary">新增</button></div>
+    </form>
+  </div>
+  <div class="card"><h2>Telegram</h2><div id="tg"></div><div class="msg" id="tg-msg"></div></div>
+  <div class="card"><h2>背景服務</h2><div id="svc"></div><div class="msg" id="svc-msg"></div></div>
+</section>
 
 <script src="/three.min.js"></script>
 <script>
@@ -805,6 +939,8 @@ function titleOf(role) {
 function showDetail(sel) {
   detailSel = sel;
   const el = $("detail"), st = state;
+  if (sel && tab !== "board") setTab("board");
+  loadLog(logTarget(sel));
   if (!sel || !st) { el.style.display = "none"; return; }
   let html = "";
   if (sel.kind === "project") {
@@ -824,7 +960,7 @@ function showDetail(sel) {
     html += `<div class="row muted">任務清單：<code>office task list --project ${esc(p.name)}</code></div>`;
     html += `<div class="actions" style="margin-top:8px"><button id="btn-remove">取消登記此專案</button></div>`;
   } else if (sel.kind === "staff") {
-    const p = people.get(sel.id), s = p && p.info;
+    const p = people.get(sel.id), s = (p && p.info) || st.staff.find(x => x.name === sel.id);
     if (!s) { el.style.display = "none"; return; }
     html = `<h2>${esc(s.title)}</h2><div class="row muted">${esc(s.name)}${s.checks ? "　檢查型角色" : ""}</div><div class="row">${esc(s.summary)}</div>`;
     if (s.proposed) html += `<div class="row">職務研究已完成，尚未核准。核准方式：告知 CEO，或執行 <code>office role approve ${esc(s.name)}</code></div>`;
@@ -937,11 +1073,393 @@ $("btn-confirm").onclick = async () => {
   } catch (e) { $("add-err").textContent = e.message; }
 };
 
+/* ========== 小工具：用 DOM 建元素，伺服器給的文字一律當純文字放進去 ========== */
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "value" || k === "checked") el[k] = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat(3)) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+async function getJSON(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  let data;
+  try { data = await r.json(); } catch (e) { throw new Error("伺服器回應格式不對"); }
+  if (!r.ok) throw new Error(data.error || "讀取失敗");
+  return data;
+}
+function flash(el, text, bad) { el.textContent = text; el.className = "msg " + (bad ? "bad" : "ok"); }
+const hm = ts => String(ts || "").slice(11, 16);
+
+/* ========== 側欄分頁：待決策／活動紀錄、聊天 ========== */
+let tab = "board";
+function setTab(t) {
+  tab = t;
+  document.querySelectorAll(".tabs button").forEach(b => {
+    const on = b.dataset.tab === t;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  $("pane-board").hidden = t !== "board";
+  $("pane-chat").hidden = t !== "chat";
+  if (t === "chat") pollChat();
+}
+document.querySelectorAll(".tabs button").forEach(b => { b.onclick = () => setTab(b.dataset.tab); });
+
+/* ========== 聊天 ========== */
+let chatLast = "", chatBusy = false;
+const KIND_TAG = { ask: "發問", answer: "回答" };
+function chatName(from) {
+  if (from === "boss") return "老闆";
+  if (from === "system") return "系統";
+  return titleOf(from);
+}
+function chatItem(m) {
+  if (m.kind === "system") return h("div", { class: "chat-sys" }, hm(m.ts) + "　" + m.text);
+  return h("div", { class: "chat-m" + (m.from === "boss" ? " me" : "") },
+    h("div", { class: "head" },
+      h("b", {}, chatName(m.from)),
+      KIND_TAG[m.kind] ? h("span", { class: "tag " + m.kind }, KIND_TAG[m.kind]) : null,
+      m.task ? h("span", { class: "muted" }, m.task) : null,
+      h("time", {}, hm(m.ts))),
+    h("div", { class: "text" }, m.text));
+}
+async function pollChat() {
+  if (chatBusy) return;
+  chatBusy = true;
+  const box = $("chatlist");
+  try {
+    const first = !chatLast;
+    const list = await getJSON(first ? "/api/chat" : "/api/chat?after=" + encodeURIComponent(chatLast));
+    const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+    list.forEach(m => box.append(chatItem(m)));
+    if (list.length) chatLast = list[list.length - 1].id;
+    const empty = $("chat-empty");
+    empty.textContent = "還沒有訊息。在下面輸入，或用 @ 指定成員。";
+    empty.hidden = box.children.length > 1;
+    if (list.length && (first || stick)) box.scrollTop = box.scrollHeight;
+    $("chat-err").textContent = "";
+  } catch (e) { $("chat-err").textContent = e.message; }
+  chatBusy = false;
+}
+async function sendChat() {
+  const text = $("chatin").value.trim();
+  if (!text) return;
+  $("chatsend").disabled = true;
+  try {
+    await post("/api/chat", { text });
+    $("chatin").value = "";
+    hideMention();
+    await pollChat();
+    $("chatlist").scrollTop = $("chatlist").scrollHeight;
+  } catch (e) { $("chat-err").textContent = e.message; }
+  $("chatsend").disabled = false;
+}
+$("chatsend").onclick = sendChat;
+
+/* 輸入 @ 時列出名冊 */
+let mentionList = [], mentionAt = 0;
+function hideMention() { $("mention").hidden = true; mentionList = []; }
+function mentionQuery() {
+  const el = $("chatin"), m = el.value.slice(0, el.selectionStart).match(/@([a-z0-9-]*)$/i);
+  return m ? m[1].toLowerCase() : null;
+}
+function drawMention() {
+  $("mention").replaceChildren(...mentionList.map((s, i) => h("button", {
+    type: "button", class: i === mentionAt ? "on" : "",
+    onmousedown: e => { e.preventDefault(); pickMention(s.name); },
+  }, h("b", {}, "@" + s.name), "　", h("span", { class: "muted" }, s.title))));
+  $("mention").hidden = !mentionList.length;
+}
+function updateMention() {
+  const q = mentionQuery();
+  if (q == null || !state) return hideMention();
+  mentionList = state.staff.filter(s => s.name.toLowerCase().startsWith(q) || (q && s.title.includes(q)));
+  mentionAt = 0;
+  drawMention();
+}
+function pickMention(name) {
+  const el = $("chatin"), pos = el.selectionStart;
+  const before = el.value.slice(0, pos).replace(/@[a-z0-9-]*$/i, "@" + name + " ");
+  el.value = before + el.value.slice(pos);
+  el.selectionStart = el.selectionEnd = before.length;
+  el.focus();
+  hideMention();
+}
+$("chatin").addEventListener("input", updateMention);
+$("chatin").addEventListener("blur", () => setTimeout(hideMention, 150));
+$("chatin").addEventListener("keydown", e => {
+  if (e.isComposing || e.keyCode === 229) return;
+  if (mentionList.length) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      mentionAt = (mentionAt + (e.key === "ArrowDown" ? 1 : mentionList.length - 1)) % mentionList.length;
+      return drawMention();
+    }
+    if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); return pickMention(mentionList[mentionAt].name); }
+    if (e.key === "Escape") return hideMention();
+  }
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); }
+});
+
+/* ========== 工作日誌：點員工看最近 7 天，點專案看目前任務整條流程 ========== */
+const RESULT_TEXT = { running: "執行中", done: "完成", review: "移交", "needs-boss": "待決策", blocked: "受阻",
+  failed: "失敗", asking: "發問", retry: "重試", stopped: "已中止", removed: "任務已移除", waiting: "等回答" };
+const LOG_KIND = { question: "回答問題", "chat-reply": "聊天回覆" };
+let logKey = "", logCur = null;
+function logTarget(sel) {
+  if (!sel) return null;
+  if (sel.kind === "staff" && !sel.id.startsWith("proposed:")) return { q: "role=" + encodeURIComponent(sel.id), key: "role:" + sel.id, sub: "最近 7 天" };
+  if (sel.kind === "task") return { q: "task=" + encodeURIComponent(sel.id), key: "task:" + sel.id, sub: sel.id + " 整條流程" };
+  if (sel.kind === "project" && state) {
+    const p = state.projects.find(x => x.name === sel.id);
+    if (p && p.current) return { q: "task=" + encodeURIComponent(p.current.id), key: "task:" + p.current.id, sub: p.current.id + " 整條流程" };
+  }
+  return null;
+}
+function logItem(e) {
+  const tags = [LOG_KIND[e.kind], RESULT_TEXT[e.result] || e.result].filter(Boolean).join("・");
+  return h("button", { type: "button", class: "logitem", onclick: () => openLogFile(e) },
+    h("div", {}, h("b", {}, e.task), "　", titleOf(e.role), tags ? "　" + tags : ""),
+    h("div", { class: "muted" }, String(e.start || "").slice(5, 16), e.project ? "　" + e.project : "", e.engine ? "　" + e.engine : ""));
+}
+async function loadLog(target, force) {
+  const card = $("logcard");
+  if (!target) { card.style.display = "none"; logKey = ""; logCur = null; return; }
+  if (target.key === logKey && !force) return;
+  logKey = target.key; logCur = target;
+  card.style.display = "block";
+  $("log-sub").textContent = target.sub;
+  const box = $("loglist");
+  box.replaceChildren(h("div", { class: "muted" }, "讀取中…"));
+  try {
+    const list = await getJSON("/api/log?" + target.q);
+    if (logKey !== target.key) return;
+    box.replaceChildren(...(list.length ? list.slice().reverse().map(logItem) : [h("div", { class: "muted" }, "還沒有工作日誌。")]));
+  } catch (e) { if (logKey === target.key) box.replaceChildren(h("div", { class: "err" }, e.message)); }
+}
+$("log-reload").onclick = () => loadLog(logCur, true);
+async function openLogFile(e) {
+  $("log-title").textContent = e.task + "　" + titleOf(e.role) + "　" + String(e.start || "").slice(0, 16);
+  $("log-body").textContent = "讀取中…";
+  if (!$("dlg-log").open) $("dlg-log").showModal();
+  try { $("log-body").textContent = (await getJSON("/api/log/file?path=" + encodeURIComponent(e.file))).content; }
+  catch (err) { $("log-body").textContent = err.message; }
+  $("log-body").scrollTop = 0;
+}
+$("log-close").onclick = () => $("dlg-log").close();
+
+/* ========== 設定抽屜 ========== */
+function openDrawer() {
+  $("drawer").hidden = false; $("drawer-bg").hidden = false;
+  fillScheduleForm();
+  loadSettings(); loadSchedules(); loadTelegram(); loadService();
+}
+function closeDrawer() {
+  $("drawer").hidden = true; $("drawer-bg").hidden = true;
+  clearTimeout(tgTimer);
+  if (location.hash === "#settings") history.replaceState(null, "", location.pathname + location.search);
+}
+$("btn-settings").onclick = openDrawer;
+$("drawer-close").onclick = closeDrawer;
+$("drawer-bg").onclick = closeDrawer;
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("drawer").hidden && !document.querySelector("dialog[open]")) closeDrawer(); });
+
+/* 一般設定：表單依 /api/settings 的清單產生，改了就存 */
+function settingRow(s) {
+  const id = "set-" + s.key, msg = h("div", { class: "msg" });
+  let ctl;
+  if (s.kind === "choice") {
+    const opts = s.choices.includes(s.value) ? s.choices : [s.value, ...s.choices];
+    ctl = h("select", { id }, opts.map(c => h("option", { value: c }, c)));
+    ctl.value = s.value;
+  } else {
+    ctl = h("input", { id, type: s.kind === "number" ? "number" : "text", value: s.value });
+    if (s.kind === "number") ctl.min = "1";
+  }
+  ctl.addEventListener("change", async () => {
+    msg.className = "msg"; msg.textContent = "儲存中…";
+    try { await post("/api/settings", { [s.key]: ctl.value }); flash(msg, "已儲存"); refresh(); }
+    catch (e) { flash(msg, e.message, true); }
+  });
+  return h("div", { class: "set-row" }, h("label", { for: id }, s.label), ctl, msg);
+}
+async function loadSettings() {
+  const box = $("set-form");
+  box.replaceChildren(h("div", { class: "muted" }, "讀取中…"));
+  try { box.replaceChildren(...(await getJSON("/api/settings")).map(settingRow)); }
+  catch (e) { box.replaceChildren(h("div", { class: "err" }, e.message)); }
+}
+
+/* 定時任務 */
+const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
+$("w-days").replaceChildren(...[1, 2, 3, 4, 5, 6, 0].map(d =>
+  h("label", {}, h("input", { type: "checkbox", value: String(d), checked: d >= 1 && d <= 5 }), "週" + WEEKDAYS[d])));
+function showWhen() {
+  const k = $("sch-kind").value;
+  $("w-time").hidden = !(k === "daily" || k === "weekly");
+  $("w-days").hidden = k !== "weekly";
+  $("w-min").hidden = k !== "hourly";
+  $("w-cron").hidden = k !== "cron";
+}
+$("sch-kind").onchange = showWhen;
+function fillScheduleForm() {
+  if (!state) return;
+  const keep = (sel, opts) => {
+    const old = sel.value;
+    sel.replaceChildren(...opts.map(([v, t]) => h("option", { value: v }, t)));
+    if (opts.some(([v]) => v === old)) sel.value = old;
+  };
+  keep($("sch-project"), [["", "不指定專案"], ...state.projects.map(p => [p.name, p.name])]);
+  keep($("sch-role"), state.staff.filter(s => s.name !== "ceo").map(s => [s.name, s.title + "　" + s.name]));
+  showWhen();
+}
+function schButton(s, action, text) {
+  return h("button", { type: "button", onclick: async () => {
+    if (action === "remove" && !confirm("確定要刪除定時任務「" + s.title + "」嗎？")) return;
+    try {
+      const r = await post("/api/schedules/" + encodeURIComponent(s.id) + "/" + action, {});
+      flash($("sch-msg"), action === "run" ? "已開出任務 " + (r.task || "") : action === "remove" ? "已刪除" : "已更新");
+    } catch (e) { flash($("sch-msg"), e.message, true); }
+    loadSchedules();
+  } }, text);
+}
+async function loadSchedules() {
+  const box = $("sch-list");
+  try {
+    const list = await getJSON("/api/schedules");
+    if (!list.length) { box.replaceChildren(h("div", { class: "muted" }, "還沒有定時任務。")); return; }
+    const rows = list.map(s => h("tr", {},
+      h("td", { class: "desc" }, h("div", {}, s.title), h("div", { class: "muted" }, s.describe || s.cron)),
+      h("td", { class: "nw" }, s.project || "不指定"),
+      h("td", { class: "nw" }, s.role_title || s.role),
+      h("td", { class: "nw" }, s.next ? s.next.slice(5) : "—"),
+      h("td", { class: "nw" }, s.paused ? "暫停中" : "啟用中", s.last_task ? h("div", { class: "muted" }, "上次 " + s.last_task) : null),
+      h("td", { class: "ops" },
+        s.paused ? schButton(s, "resume", "恢復") : schButton(s, "pause", "暫停"),
+        schButton(s, "run", "馬上跑"), schButton(s, "remove", "刪除"))));
+    box.replaceChildren(h("div", { class: "tablewrap" }, h("table", {},
+      h("thead", {}, h("tr", {}, ["說明", "專案", "角色", "下次", "狀態", "操作"].map(t => h("th", {}, t)))),
+      h("tbody", {}, rows))));
+  } catch (e) { box.replaceChildren(h("div", { class: "err" }, e.message)); }
+}
+$("sch-form").onsubmit = async e => {
+  e.preventDefault();
+  const kind = $("sch-kind").value;
+  const body = { project: $("sch-project").value, role: $("sch-role").value, title: $("sch-title").value, body: $("sch-body").value };
+  if (kind === "cron") body.cron = $("sch-cron").value;
+  else if (kind === "hourly") body.simple = { kind, time: "00:" + String(Math.max(0, Math.min(59, parseInt($("sch-min").value, 10) || 0))).padStart(2, "0") };
+  else body.simple = { kind, time: $("sch-time").value,
+    weekdays: kind === "weekly" ? [...document.querySelectorAll("#w-days input:checked")].map(i => +i.value) : [] };
+  try {
+    const s = await post("/api/schedules", body);
+    flash($("sch-msg"), "已新增 " + s.id + "：" + (s.describe || s.cron));
+    $("sch-title").value = ""; $("sch-body").value = "";
+    loadSchedules();
+  } catch (err) { flash($("sch-msg"), err.message, true); }
+};
+
+/* Telegram */
+let tgTimer = null;
+function tgButton(text, fn) { return h("button", { type: "button", onclick: fn }, text); }
+async function loadTelegram() {
+  clearTimeout(tgTimer);
+  const box = $("tg"), msg = $("tg-msg");
+  let st;
+  try { st = await getJSON("/api/telegram/status"); }
+  catch (e) { box.replaceChildren(h("div", { class: "err" }, e.message)); return; }
+  const unbind = async () => {
+    if (!confirm("確定要解除綁定嗎？之後要重新貼上 token 才能收通知。")) return;
+    try { await post("/api/telegram/unbind", {}); flash(msg, "已解除綁定"); } catch (e) { flash(msg, e.message, true); }
+    loadTelegram();
+  };
+  if (st.state === "已綁定") {
+    const sel = h("select", { id: "tg-notify" }, [["important", "只送重要事項"], ["all", "全部都送"], ["mute", "不通知"]].map(([v, t]) => h("option", { value: v }, t)));
+    sel.value = st.notify || "important";
+    sel.onchange = async () => {
+      try { await post("/api/settings", { telegram_notify: sel.value }); flash(msg, "已儲存"); } catch (e) { flash(msg, e.message, true); }
+    };
+    box.replaceChildren(
+      h("div", { class: "row" }, "機器人：@" + st.bot_name),
+      h("div", { class: "row" }, "綁定帳號：" + (st.user_name || "")),
+      h("div", { class: "row muted" }, "token 末 4 碼：" + String(st.token_masked || "").slice(-4)),
+      h("div", { class: "line" }, h("label", { for: "tg-notify", class: "muted" }, "通知模式"), sel),
+      h("div", { class: "line" },
+        tgButton("傳測試訊息", async () => {
+          try { await post("/api/telegram/test", {}); flash(msg, "已送出，請看手機"); } catch (e) { flash(msg, e.message, true); }
+        }),
+        tgButton("解除綁定", unbind)));
+  } else if (st.state === "等待綁定") {
+    box.replaceChildren(
+      h("div", { class: "row" }, h("b", {}, "請用手機傳 /start 給 @" + st.bot_name)),
+      h("div", { class: "row muted" }, "綁定成功後這裡會自動更新。"),
+      h("div", { class: "line" }, tgButton("取消", unbind)));
+    if (!$("drawer").hidden) tgTimer = setTimeout(loadTelegram, 3000);
+  } else {
+    const input = h("input", { type: "password", id: "tg-token", placeholder: "貼上 BotFather 給的 token", autocomplete: "off" });
+    const verify = async () => {
+      flash(msg, "驗證中…");
+      try {
+        const r = await post("/api/telegram/setup", { token: input.value.trim() });
+        flash(msg, "驗證成功：@" + r.bot_name);
+        loadTelegram();
+      } catch (e) { flash(msg, e.message, true); }
+    };
+    box.replaceChildren(
+      h("ol", { class: "steps" },
+        h("li", {}, "在 Telegram 搜尋 @BotFather，傳 /newbot，照指示幫機器人取名字。"),
+        h("li", {}, "BotFather 會給一串 token，整串複製下來。"),
+        h("li", {}, "貼到下面，按「驗證」，再照畫面指示用手機傳 /start。")),
+      h("form", { class: "line", onsubmit: e => { e.preventDefault(); verify(); } }, input, h("button", { type: "submit", class: "primary" }, "驗證")));
+  }
+}
+
+/* 背景服務 */
+async function loadService() {
+  const box = $("svc"), msg = $("svc-msg");
+  let st;
+  try { st = await getJSON("/api/service"); }
+  catch (e) { box.replaceChildren(h("div", { class: "err" }, e.message)); return; }
+  const text = st.installed ? (st.running ? "已安裝，執行中" : "已安裝，目前沒有執行") : "還沒安裝。安裝後開機或登入就會自動執行 office run。";
+  const btn = st.installed
+    ? h("button", { type: "button", onclick: async () => {
+        if (!confirm("確定要移除背景服務嗎？移除後這個網頁可能會跟著停止。")) return;
+        try { await post("/api/service/uninstall", {}); } catch (e) { /* 服務停掉時連線會斷，當作已送出 */ }
+        flash(msg, "已送出移除，若網頁斷線代表服務已停止");
+        setTimeout(() => loadService().catch(() => {}), 1500);
+      } }, "移除")
+    : h("button", { type: "button", class: "primary", onclick: async () => {
+        flash(msg, "安裝中…");
+        try { await post("/api/service/install", {}); flash(msg, "已安裝"); } catch (e) { flash(msg, e.message, true); }
+        loadService();
+      } }, "安裝");
+  box.replaceChildren(...[h("div", { class: "row" }, text), st.installed && st.detail && h("div", { class: "row muted" }, st.detail), h("div", { class: "line" }, btn)].filter(Boolean));
+}
+
+/* ========== 網址 #settings、#chat、#log=角色或任務編號：開啟時直接打開對應畫面 ========== */
+function applyHash() {
+  const v = decodeURIComponent(location.hash.slice(1));
+  if (v === "settings") openDrawer();
+  else if (v === "chat") setTab("chat");
+  else if (v.startsWith("log=")) {
+    const id = v.slice(4);
+    if (/^t\d+$/i.test(id)) { setTab("board"); detailSel = null; $("detail").style.display = "none"; loadLog(logTarget({ kind: "task", id: id.toUpperCase() })); }
+    else showDetail({ kind: "staff", id });
+  }
+}
+
 if (renderer) buildRoom(1);
 placeCamera();
 frame();
-refresh();
+refresh().then(applyHash);
 setInterval(refresh, 2000);
+setInterval(() => { if (tab === "chat" && !document.hidden) pollChat(); }, 3000);
+addEventListener("hashchange", applyHash);
 </script>
 </body>
 </html>
