@@ -154,7 +154,7 @@ office task approve T0011              # 直接通過，流程繼續
 
 或直接跟 CEO 說「T0011 用方案 A」。
 
-網頁上：側欄「待決策」分頁只列出等老闆的任務，並附上可以複製的 `office task approve` 與 `office task reply` 指令，網頁本身不能回覆。在手機上回覆要用 Telegram，直接回覆機器人推來的「【等你決定】」那則訊息，見第 15 節。
+網頁上：側欄「待決策／活動紀錄」分頁只列出等老闆的任務，並附上可以複製的指令：要確認的任務附 `office task approve` 與 `office task reply`，其他任務只附 `office task reply`。網頁本身不能回覆。在手機上回覆要用 Telegram，直接回覆機器人推來的「【等你決定】」那則訊息，見第 15 節。
 
 ## 10. 聊天室與發問
 
@@ -171,7 +171,7 @@ office chat --thread 20261108-0003       # 看同一串對話
 ```
 
 - 被 @ 到的員工會開一個「回覆聊天」任務，在下一輪排程時回覆，回覆裡再 @ 別人就會繼續傳下去。
-- 同一串對話最多來回 `chat_thread_max` 次，預設 5，一天最多 `chat_daily_max` 次，預設 30，到了上限聊天室會出現系統訊息，等你再開口才繼續。老闆說的話不受單串上限限制。
+- 同一串對話最多來回 `chat_thread_max` 次，預設 5，一天最多 `chat_daily_max` 次，預設 30，同一串到了單串上限，聊天室會出現系統訊息，這一串就停下來，你的下一則新訊息會開新的一串。每天的上限對所有人都算，包括老闆說的話，到了會出現「今天聊天次數已達 N 次上限」，隔天才重新計算。
 - 員工做事做到一半不確定時可以發問。任務會變成「等回答」，被問的人收到問題任務，答完後原來的員工接著做。`office status` 的「目前作業」會顯示「工程師 等 設計師 回答」。
 - 同一個任務最多發問 `ask_max` 次，預設 3，問題沒人答出來就轉成「等老闆」。
 - 接續原本的對話靠引擎設定的 `session_args` 和 `resume_args`。這兩項是附加在一般指令後面的參數，不是完整指令，`{session}` 會換成對話代號。接續失敗時任務會自動用完整交代重新開始。
@@ -182,7 +182,7 @@ office chat --thread 20261108-0003       # 看同一串對話
 
 每次員工做事，完整過程都會存成一個檔：`log/runs/2026-11-08/T0012-engineer-1.md`。檔名最後的數字是這個任務這位員工的第幾次執行，重啟排程器也不會覆蓋舊的。
 
-檔案分三塊：最上面是檔頭（任務、專案、角色、AI、對話代號、種類、開始與結束時間、結果、改了哪些檔），接著是「交代」（接續做的那次叫「接續內容」），最後是「完整輸出」。
+檔案分三塊。最上面是檔頭，寫任務、專案、角色、AI、對話代號、種類、開始與結束時間、結果和改了哪些檔。接著是「交代」，接續做的那次叫「接續內容」。最後是「完整輸出」。
 
 指令版：
 
@@ -194,7 +194,7 @@ office log --date 2026-11-07        # 指定日期
 office log --full T0012-engineer-1.md   # 印出完整內容
 ```
 
-一行長這樣：`09:00–09:14 T0012 工程師（claude）完成 改了 2 個檔`，後面接檔名，方便複製給 `--full`。
+一行長這樣：`09:00–09:14 T0012 工程師 claude 完成 改了 2 個檔`，後面接檔名，方便複製給 `--full`。
 
 - `--full` 可以給檔名，也可以給路徑，但路徑必須在 `log/runs` 底下。
 - 保留天數由 `log_days` 決定（預設 30）。`office run` 啟動時，以及之後每天過了 00:05，會刪掉超過天數的日誌和聊天紀錄。想留久一點：`office config set log_days 90`。
@@ -232,7 +232,7 @@ office role add writer                # 開職務研究任務
 office role add translator --desc "中英翻譯"   # 範本庫沒有的角色也可以
 office role approve writer            # 研究完成後核准，正式加入
 office role import <檔案或網址>         # 匯入別人分享的角色
-office role remove writer             # 移除（角色檔移到 roles/retired/，不刪除）
+office role remove writer             # 移除，角色檔移到 roles/retired/，不刪除
 ```
 
 角色範本庫有：CEO、設計師、編輯、工程師、職務研究員、研究員、審查員、測試員、驗證員、寫手。
@@ -277,7 +277,7 @@ office workflow list
 6. 畫面出現「請用手機傳 /start 給 @你的機器人」後，5 分鐘內在手機上找到它傳 `/start`。要私訊機器人，不要在群組裡傳 /start，群組裡的 /start 不會被接受。
 7. 手機收到「已綁定」就完成。之後開著 `office run`，機器人就會一起運作。
 
-token 存在公司資料夾的 `secrets.json`，只有你能讀，也會自動加進 `.gitignore`。畫面上只會顯示末 4 碼。
+token 存在公司資料夾的 `secrets.json`，在 macOS 和 Linux 上權限是 0600，只有你能讀，也會自動加進 `.gitignore`。畫面上只會顯示末 4 碼。
 
 ```bash
 office telegram status    # 機器人名稱、是否綁定、token 末 4 碼、通知範圍、日報時間
@@ -337,9 +337,9 @@ office service uninstall   停止並移除
 | 指令 | 做什麼 |
 |---|---|
 | `office task list [--project shop] [--status todo] [--all]` | 列任務 |
-| `office task cancel T0007` | 取消（正在跑的會停掉） |
+| `office task cancel T0007` | 取消，正在跑的會停掉 |
 | `office task retry T0007` | 失敗或卡住的任務重跑 |
-| `office project remove shop` | 取消登記（不刪專案檔案） |
+| `office project remove shop` | 取消登記，不刪專案檔案 |
 | `office config get` | 看所有設定 |
 | `office config set max_parallel 3` | 改設定 |
 | `office chat "@engineer 進度如何"` | 在聊天室以老闆身分發言，見第 10 節 |
@@ -350,10 +350,12 @@ office service uninstall   停止並移除
 | `office service status` | 看背景服務有沒有在跑，另有 install、uninstall，見第 16 節 |
 | `office doctor` | 檢查設定、AI 工具、專案資料夾是否都正常 |
 
-可以改的設定，網頁上在「設定」按鈕裡的「一般設定」，用 `office config get` 看完整清單：
+常用設定如下，網頁上在「設定」按鈕裡的「一般設定」，用 `office config get` 看完整清單：
 
 | 設定 | 預設 | 意思 |
 |---|---|---|
+| `company_name` | 建立時填的名稱 | 公司名稱 |
+| `projects_root` | 空 | 網頁加入專案時預設列出的資料夾 |
 | `max_parallel` | 2 | 同時最多幾個員工在跑 |
 | `hiring` | ask | 加新員工前要不要先問你；`auto` 直接加 |
 | `default_engine` | claude | 員工預設用哪家 AI |
