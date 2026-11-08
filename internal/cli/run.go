@@ -30,6 +30,9 @@ func cmdRun(c *ctx, co *company.Company, args []string) error {
 	defer unlock()
 	r := runner.New(co)
 	r.Recover()
+	if err := r.StartSchedules(); err != nil {
+		fmt.Fprintf(c.err, "讀定時任務時出錯：%v\n", err)
+	}
 	lastPrune := time.Now().Format("2006-01-02")
 	if err := pruneOld(co, time.Now()); err != nil {
 		fmt.Fprintf(c.err, "清理舊紀錄時出錯：%v\n", err)

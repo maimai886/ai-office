@@ -52,9 +52,10 @@ type Runner struct {
 	attempts map[string]int // 算重試次數
 	wg       sync.WaitGroup
 
-	chatSeen   string          // 聊天室已經看過的最後一則訊息編號
-	chatLoaded bool            // chatSeen 讀過檔了沒
-	capNoted   map[string]bool // 已經說過上限的對話串，避免重複發系統訊息
+	chatSeen     string          // 聊天室已經看過的最後一則訊息編號
+	chatLoaded   bool            // chatSeen 讀過檔了沒
+	capNoted     map[string]bool // 已經說過上限的對話串，避免重複發系統訊息
+	schedBadSaid bool            // 定時任務檔格式錯誤的提示發過了沒
 }
 
 func New(c *company.Company) *Runner {
@@ -142,6 +143,7 @@ func (r *Runner) Tick(ctx context.Context) error {
 	}
 	r.wakeWaitingLocked(tasks)
 	tasks = r.dispatchChatLocked(tasks)
+	tasks = r.runSchedulesLocked(tasks)
 
 	var todo []*board.Task
 	for _, t := range tasks {

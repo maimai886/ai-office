@@ -56,6 +56,7 @@ func (c *Company) Board() string     { return filepath.Join(c.Dir, "board") }
 func (c *Company) Chat() string      { return filepath.Join(c.Dir, "chat") }
 func (c *Company) Log() string       { return filepath.Join(c.Dir, "log") }
 func (c *Company) Runs() string      { return filepath.Join(c.Dir, "log", "runs") }
+func (c *Company) Schedules() string { return filepath.Join(c.Dir, "schedules.json") }
 func (c *Company) SaveConfig() error { return c.Cfg.Save(filepath.Join(c.Dir, ConfigFile)) }
 
 // Reload 重新讀設定，網頁或指令改了設定後排程器能馬上用到。

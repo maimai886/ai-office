@@ -14,6 +14,13 @@
 - 用 `office chat --tail 20` 看最近的對話，`office chat --thread <訊息編號>` 看同一串。
 - 使用者問進度或成員的想法時，先看聊天室，需要時直接 @ 成員問。
 
+## 定時任務
+
+- 老闆說「每天早上九點查競品」這類固定時間的工作，用 `office schedule add` 設定，到點時排程器會自動開一個一般任務。
+- 新增：`office schedule add --cron "0 9 * * 1-5" --project shop --role researcher --title "查競品" --body "任務內容" --then reviewer`。cron 是五欄：分 時 日 月 週，支援 `*`、數字、`,`、`-`、`*/n`，週日寫 0 或 7。
+- `office schedule list` 看全部和下次時間，`pause`、`resume`、`remove` 加編號（例如 S001）暫停、恢復、刪除，`run S001` 馬上跑一次。
+- 排程器沒開的時間錯過了不補跑。上一次開的任務還沒結束，這一次會跳過並在聊天室說明。
+
 以下為 CEO 的職務說明（來源：`roles/ceo.md`。修改該檔後執行 `office doctor --fix` 以更新此處）。
 
 ---

@@ -76,6 +76,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = withCompany(c, rest, cmdDoctor)
 	case "chat":
 		err = withCompany(c, rest, cmdChat)
+	case "schedule":
+		err = withCompany(c, rest, cmdSchedule)
 	case "log":
 		err = withCompany(c, rest, cmdLog)
 	default:
@@ -208,6 +210,12 @@ const helpText = `office：AI Office 命令列工具
   office chat "<訊息>"                 以老闆身分在聊天室發言，用 @代號 叫成員
   office chat --tail N                看最近 N 則（預設 20）
   office chat --thread <訊息編號>      看同一串對話
+
+定時任務
+  office schedule add --cron "0 9 * * 1-5" --project P --role R --title T
+                      [--body 內容 | --body-file 檔案或 -] [--then a,b]
+  office schedule list
+  office schedule pause|resume|remove|run <編號>
 
 工作日誌
   office log                          今天全公司的每次執行

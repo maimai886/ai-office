@@ -248,6 +248,25 @@ office log --full T0012-engineer-1.md   # 印出完整內容
 - `--full` 可以給檔名，也可以給路徑，但路徑必須在 `log/runs` 底下。
 - 保留天數由 `log_days` 決定（預設 30）。`office run` 啟動時，以及之後每天過了 00:05，會刪掉超過天數的日誌和聊天紀錄。想留久一點：`office config set log_days 90`。
 
+## 定時任務
+
+固定時間要做的事，設一次就會自動開任務。時間用五欄 cron：分 時 日 月 週。
+
+```bash
+office schedule add --cron "0 9 * * 1-5" --project shop --role researcher --title "查競品" --body "看對手本週價格" --then reviewer
+office schedule list               # S001  週一到週五 09:00  shop  研究員  查競品  下次 11/09 09:00
+office schedule pause S001         # 暫停，列表會標 [暫停]
+office schedule resume S001        # 恢復，暫停期間的不補跑
+office schedule run S001           # 馬上開一個任務，不影響原本的時間表
+office schedule remove S001
+```
+
+- 寫法：`*` 每個、`5` 數字、`1,3` 多個、`1-5` 範圍、`*/15` 每隔幾分鐘。週日寫 0 或 7。
+- 要開著 `office run` 才會到點開任務，時間是電腦的本地時區。
+- 排程器沒開的時間錯過了不補跑，啟動時聊天室會寫「錯過 N 次」。
+- 上一次開的任務還沒結束，這次會跳過，聊天室會寫「上次還沒做完，這次跳過」。
+- 也可以直接跟 CEO 說，它會幫你設定。
+
 ## 14. 停止與移除
 
 - 停止：在 `office run` 的視窗按 Ctrl-C。正在跑的員工會被停掉，任務回到待派。
