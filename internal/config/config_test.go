@@ -3,6 +3,8 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -74,5 +76,18 @@ func TestSettings(t *testing.T) {
 	}
 	if c.Set("default_engine", "codex") != nil || c.DefaultEngine != "codex" || c.Set("default_engine", "x") == nil {
 		t.Fatal("default_engine 要檢查引擎存在")
+	}
+}
+
+func TestDefaultEnginesWindowsStdin(t *testing.T) {
+	g := defaultEngines("windows")["gemini"]
+	if g.PromptVia != "stdin" || strings.Contains(strings.Join(g.Edit, " "), "{prompt}") || g.Readonly[2] != "plan" {
+		t.Fatalf("Windows 的 gemini 應該用 stdin: %+v", g)
+	}
+	if defaultEngines("windows")["cursor"].PromptVia != "arg" || defaultEngines("linux")["gemini"].PromptVia != "arg" {
+		t.Fatal("cursor 與非 Windows 的 gemini 維持 arg")
+	}
+	if runtime.GOOS == "windows" && DefaultEngines()["gemini"].PromptVia != "stdin" {
+		t.Fatal("DefaultEngines 在 Windows 要用 stdin")
 	}
 }

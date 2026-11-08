@@ -78,3 +78,14 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatal("停止後要拿掉鎖檔")
 	}
 }
+
+func TestWindowsArgWarnings(t *testing.T) {
+	es := map[string]config.Engine{"cursor": {PromptVia: "arg"}, "claude": {PromptVia: "stdin"}}
+	w := windowsArgWarnings("windows", es)
+	if len(w) != 1 || w[0] != "⚠ cursor 在 Windows 用命令列傳 prompt，超過 8000 字會失敗，建議改用其他 AI" {
+		t.Fatalf("%v", w)
+	}
+	if len(windowsArgWarnings("linux", es)) != 0 {
+		t.Fatal("非 Windows 不警告")
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -61,8 +62,11 @@ type Config struct {
 }
 
 // DefaultEngines 是各家 AI 工具的預設呼叫方式；使用者可以在 office.json 改。
-func DefaultEngines() map[string]Engine {
-	return map[string]Engine{
+func DefaultEngines() map[string]Engine { return defaultEngines(runtime.GOOS) }
+
+// defaultEngines 依作業系統給預設值。Windows 的命令列長度有限，gemini 改用標準輸入傳 prompt。
+func defaultEngines(goos string) map[string]Engine {
+	m := map[string]Engine{
 		"claude": {
 			Edit:      []string{"claude", "-p", "--permission-mode", "acceptEdits"},
 			Readonly:  []string{"claude", "-p", "--permission-mode", "plan"},
@@ -84,6 +88,14 @@ func DefaultEngines() map[string]Engine {
 			PromptVia: "arg",
 		},
 	}
+	if goos == "windows" {
+		m["gemini"] = Engine{
+			Edit:      []string{"gemini", "--approval-mode", "auto_edit"},
+			Readonly:  []string{"gemini", "--approval-mode", "plan"},
+			PromptVia: "stdin",
+		}
+	}
+	return m
 }
 
 func Default(name string) *Config {

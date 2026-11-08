@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -14,6 +15,25 @@ import (
 )
 
 func splitLines(s string) []string { return strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") }
+
+// windowsArgWarnings 回傳在 Windows 上用命令列傳 prompt 的引擎警告，其他系統回傳空。
+func windowsArgWarnings(goos string, engines map[string]config.Engine) []string {
+	if goos != "windows" {
+		return nil
+	}
+	var names []string
+	for n, e := range engines {
+		if e.PromptVia == "arg" {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	var out []string
+	for _, n := range names {
+		out = append(out, "⚠ "+n+" 在 Windows 用命令列傳 prompt，超過 8000 字會失敗，建議改用其他 AI")
+	}
+	return out
+}
 
 func cmdDoctor(c *ctx, co *company.Company, args []string) error {
 	flags, _ := parse(args, "fix")
@@ -42,6 +62,9 @@ func cmdDoctor(c *ctx, co *company.Company, args []string) error {
 			suffix = "（預設）"
 		}
 		ok(has, "AI 工具 "+n+suffix+map[bool]string{true: " 可以用", false: " 沒安裝"}[has])
+	}
+	for _, w := range windowsArgWarnings(runtime.GOOS, co.Cfg.Engines) {
+		c.printf("%s\n", w)
 	}
 	ok(usable > 0, "至少有一個 AI 工具可以用")
 	_, defOK := co.Cfg.Engines[co.Cfg.DefaultEngine]
