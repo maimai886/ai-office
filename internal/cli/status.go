@@ -48,6 +48,11 @@ func projectLines(co *company.Company, tasks []*board.Task, running []runner.Run
 					line.State = "受阻"
 					line.Next = fmt.Sprintf("%s：%s", t.ID, firstLine(t.Report, t.Title))
 				}
+			case board.Waiting:
+				if line.State == "閒置" {
+					line.State = "等回答"
+					line.Now = fmt.Sprintf("%s 等 %s 回答", or(titles[t.Role], t.Role), or(titles[t.AskTo], t.AskTo))
+				}
 			case board.Todo:
 				if line.State == "閒置" {
 					line.State = "佇列中"

@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maimai886/ai-office/internal/board"
+	"github.com/maimai886/ai-office/internal/chat"
 	"github.com/maimai886/ai-office/internal/company"
 	"github.com/maimai886/ai-office/internal/roster"
 )
@@ -230,5 +232,52 @@ func TestUnknownCommand(t *testing.T) {
 	}
 	if o, _, _ := run(t, ""); !strings.Contains(o, "office init") {
 		t.Fatal(o)
+	}
+}
+
+func TestChatCommand(t *testing.T) {
+	dir := newCompany(t)
+	hire(t, dir, "engineer")
+	if _, e, code := run(t, "", "chat", "@engineer", "你好"); code != 0 {
+		t.Fatalf("發言失敗: %s", e)
+	}
+	co, _ := company.Open(dir)
+	msgs, _ := chat.Recent(co.Chat(), 10)
+	if len(msgs) != 1 || msgs[0].From != "boss" || msgs[0].Kind != chat.KindChat || msgs[0].Text != "@engineer 你好" {
+		t.Fatalf("聊天室應該有老闆的一則: %+v", msgs)
+	}
+	chat.Append(co.Chat(), chat.Message{From: "system", Text: "今天聊天次數已達上限", Kind: chat.KindSystem}, time.Now())
+	chat.Append(co.Chat(), chat.Message{From: "engineer", Text: "收到", Kind: chat.KindChat, ReplyTo: msgs[0].ID}, time.Now())
+	o, _, _ := run(t, "", "chat", "--tail", "1")
+	if !strings.Contains(o, "收到") || strings.Contains(o, "你好") {
+		t.Fatalf("--tail 1 只該有最後一則: %s", o)
+	}
+	o, _, _ = run(t, "", "chat", "--tail", "5")
+	if !strings.Contains(o, "老闆：@engineer 你好") || !strings.Contains(o, "· ") || !strings.Contains(o, "今天聊天次數已達上限") {
+		t.Fatalf("要用職稱、系統訊息加 ·: %s", o)
+	}
+	o, _, _ = run(t, "", "chat", "--thread", msgs[0].ID)
+	if !strings.Contains(o, "你好") {
+		t.Fatalf("--thread 要列出整串: %s", o)
+	}
+	if _, _, code := run(t, "", "chat", "--tail", "abc"); code == 0 {
+		t.Fatal("--tail 不是數字要報錯")
+	}
+}
+
+func TestStatusWaiting(t *testing.T) {
+	dir := newCompany(t)
+	run(t, "", "project", "add", t.TempDir(), "--name", "shop")
+	hire(t, dir, "engineer", "designer")
+	co, _ := company.Open(dir)
+	board.Save(co.Board(), &board.Task{ID: "T0001", Title: "登入頁", Project: "shop", Role: "engineer", Status: board.Waiting, AskTo: "designer", After: []string{"T0002"}})
+	board.Save(co.Board(), &board.Task{ID: "T0002", Title: "回答", Project: "shop", Role: "designer", Status: board.Todo, Kind: board.KindQuestion})
+	o, _, _ := run(t, "", "status")
+	if !strings.Contains(o, "等") || !strings.Contains(o, "回答") || strings.Contains(o, "engineer 等") {
+		t.Fatalf("status 要顯示職稱等職稱回答: %s", o)
+	}
+	titles := roleTitles(co)
+	if want := titles["engineer"] + " 等 " + titles["designer"] + " 回答"; !strings.Contains(o, want) {
+		t.Fatalf("要含 %q: %s", want, o)
 	}
 }

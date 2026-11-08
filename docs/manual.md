@@ -150,7 +150,23 @@ office task approve T0011              # 直接通過，流程繼續
 
 或直接跟 CEO 說「T0011 用方案 A」。
 
-## 10. 員工
+## 10. 聊天室與發問
+
+員工之間的對話都在公司聊天室，你也可以直接加入：
+
+```bash
+office chat "@engineer 登入頁做到哪了"   # 以老闆身分發言，@代號 叫人
+office chat --tail 20                    # 看最近 20 則
+office chat --thread 20261108-0003       # 看同一串對話
+```
+
+- 被 @ 到的員工會開一個「回覆聊天」任務，在下一輪排程時回覆，回覆裡再 @ 別人就會繼續傳下去。
+- 同一串對話最多來回 `chat_thread_max` 次（預設 5），一天最多 `chat_daily_max` 次，到了上限聊天室會出現系統訊息，等你再開口才繼續。老闆說的話不受單串上限限制。
+- 員工做事做到一半不確定時可以發問。任務會變成「等回答」，被問的人收到問題任務，答完後原來的員工接著做。`office status` 的「目前作業」會顯示「工程師 等 設計師 回答」。
+- 同一個任務最多發問 3 次，問題沒人答出來就轉成「等老闆」。
+- 接續原本的對話靠引擎設定的 `session_args` 和 `resume_args`。這兩項是附加在一般指令後面的參數，不是完整指令，`{session}` 會換成對話代號。接續失敗時任務會自動用完整交代重新開始。
+
+## 11. 員工
 
 一開始只有 CEO。要新員工時，跟 CEO 說要什麼樣的人，或自己加：
 
@@ -167,7 +183,7 @@ office role remove writer             # 移除（角色檔移到 roles/retired/�
 
 `role add` 會先開一個職務研究任務，職務研究員調查這個職務實際怎麼做事，寫好角色檔；範本庫有的角色會拿範本當參考。`hiring` 是 `ask` 時要你 `role approve` 才加入，是 `auto` 時研究完直接加入。
 
-## 11. 手動開任務（不經過 CEO）
+## 12. 手動開任務（不經過 CEO）
 
 ```bash
 office task add --project shop --role engineer --then reviewer,boss \
@@ -189,7 +205,7 @@ office workflow save my-flow --title "寫完先審再給我" --steps engineer,re
 office workflow list
 ```
 
-## 12. 其他常用指令
+## 13. 其他常用指令
 
 | 指令 | 做什麼 |
 |---|---|
@@ -212,12 +228,12 @@ office workflow list
 | `task_timeout_minutes` | 30 | 單一任務最多跑多久 |
 | `project_mode` | serial | 同專案任務一個一個跑；`parallel` 讓只讀角色可以同時跑 |
 
-## 13. 停止與移除
+## 14. 停止與移除
 
 - 停止：在 `office run` 的視窗按 Ctrl-C。正在跑的員工會被停掉，任務回到待派。
 - 移除：刪掉 `office` 執行檔。公司資料夾是你的資料，要不要刪自己決定。AI Office 不改動任何 AI 工具的全域設定。
 
-## 14. 常見問題
+## 15. 常見問題
 
 | 問題 | 解法 |
 |---|---|

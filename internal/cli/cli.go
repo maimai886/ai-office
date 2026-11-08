@@ -74,6 +74,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = withCompany(c, rest, cmdConfig)
 	case "doctor":
 		err = withCompany(c, rest, cmdDoctor)
+	case "chat":
+		err = withCompany(c, rest, cmdChat)
 	default:
 		err = usageError{fmt.Sprintf("未知的指令：%s。執行 office help 查看所有指令。", cmd)}
 	}
@@ -199,6 +201,11 @@ const helpText = `office：AI Office 命令列工具
   office task approve <編號>          確認通過，流程繼續
   office task retry <編號>            重新執行受阻或失敗的任務
   office task cancel <編號>           取消任務（執行中的程序會停止）
+
+聊天室
+  office chat "<訊息>"                 以老闆身分在聊天室發言，用 @代號 叫成員
+  office chat --tail N                看最近 N 則（預設 20）
+  office chat --thread <訊息編號>      看同一串對話
 
 狀態與執行
   office status                       各專案狀態與待決策事項
