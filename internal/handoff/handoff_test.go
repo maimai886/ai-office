@@ -2,6 +2,7 @@ package handoff
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/maimai886/ai-office/internal/board"
@@ -147,5 +148,70 @@ func TestBossRevise(t *testing.T) {
 	res = BossRevise(designer, []*board.Task{designer}, "換成藍色", false, 3)
 	if res.NewTasks[0].Role != "designer" || !reflect.DeepEqual(res.NewTasks[0].Then, []string{"boss"}) {
 		t.Fatalf("%+v", res.NewTasks[0])
+	}
+}
+
+func askRep(to, q string) *report.Report {
+	return &report.Report{Result: "asking", Summary: "要問", AskTo: to, Question: q}
+}
+
+func TestAskCreatesQuestionTask(t *testing.T) {
+	cur := &board.Task{ID: "T1", Project: "p", Role: "writer", Then: []string{"editor"}, Status: board.Doing}
+	res := Next(Input{Task: cur, Report: askRep("designer", "按鈕顏色？\n第二行"), AskMax: 3, Hired: []string{"designer"}, Tasks: []*board.Task{cur}})
+	if res.Status != board.Waiting || !res.WaitFor || len(res.NewTasks) != 1 {
+		t.Fatalf("應該等回答: %+v", res)
+	}
+	q := res.NewTasks[0]
+	if q.Kind != board.KindQuestion || q.Role != "designer" || q.Project != "p" || q.Parent != "T1" ||
+		q.Title != "回答 writer 的問題：按鈕顏色？" || q.Brief != "按鈕顏色？\n第二行" || q.CreatedBy != "writer" || q.Round != 1 {
+		t.Fatalf("問題任務不對: %+v", q)
+	}
+	if len(res.Discussion) != 1 || res.Discussion[0] != "writer 問 designer：按鈕顏色？\n第二行" {
+		t.Fatalf("討論不對: %v", res.Discussion)
+	}
+}
+
+func TestAskTitleTruncatesByRune(t *testing.T) {
+	cur := &board.Task{ID: "T1", Role: "writer"}
+	q30 := strings.Repeat("字", 30)
+	res := Next(Input{Task: cur, Report: askRep("designer", q30), AskMax: 3, Hired: []string{"designer"}})
+	if res.NewTasks[0].Title != "回答 writer 的問題："+q30 {
+		t.Fatalf("剛好 30 字不該截: %q", res.NewTasks[0].Title)
+	}
+	res = Next(Input{Task: cur, Report: askRep("designer", q30+"字"), AskMax: 3, Hired: []string{"designer"}})
+	if res.NewTasks[0].Title != "回答 writer 的問題："+q30+"…" {
+		t.Fatalf("31 字要截: %q", res.NewTasks[0].Title)
+	}
+}
+
+func TestAskNotHiredNeedsBoss(t *testing.T) {
+	cur := &board.Task{ID: "T1", Role: "writer"}
+	res := Next(Input{Task: cur, Report: askRep("ghost", "誰在？"), AskMax: 3, Hired: []string{"designer"}})
+	if res.Status != board.NeedsBoss || res.Summary != "想問 ghost，但公司沒有這個角色" || len(res.NewTasks) != 0 || res.WaitFor {
+		t.Fatalf("沒聘的角色: %+v", res)
+	}
+}
+
+func TestAskOverLimitNeedsBoss(t *testing.T) {
+	cur := &board.Task{ID: "T1", Role: "writer", Asks: 3}
+	res := Next(Input{Task: cur, Report: askRep("designer", "又問"), AskMax: 3, Hired: []string{"designer"}})
+	if res.Status != board.NeedsBoss || res.Summary != "已問了 3 題還沒解決：又問" || len(res.NewTasks) != 0 || res.WaitFor {
+		t.Fatalf("超過次數: %+v", res)
+	}
+}
+
+func TestAskMaxZeroDefaultsToThree(t *testing.T) {
+	cur := &board.Task{ID: "T1", Role: "writer", Asks: 2}
+	res := Next(Input{Task: cur, Report: askRep("designer", "問"), Hired: []string{"designer"}})
+	if res.Status != board.Waiting {
+		t.Fatalf("AskMax 0 應視為 3: %+v", res)
+	}
+}
+
+func TestAskSelfNeedsBoss(t *testing.T) {
+	cur := &board.Task{ID: "T1", Role: "writer"}
+	res := Next(Input{Task: cur, Report: askRep("writer", "我自己"), AskMax: 3, Hired: []string{"writer"}})
+	if res.Status != board.NeedsBoss || res.Summary != "不能問自己：我自己" || len(res.NewTasks) != 0 {
+		t.Fatalf("問自己: %+v", res)
 	}
 }

@@ -18,6 +18,8 @@ type Input struct {
 	Checks    bool // 這個角色是不是檢查型
 	MaxRounds int
 	Tasks     []*board.Task
+	AskMax    int      // 一個任務最多可以發問幾次，0 視為 3
+	Hired     []string // 公司已聘的角色，發問對象必須在裡面
 }
 
 type Result struct {
@@ -26,12 +28,15 @@ type Result struct {
 	NewTasks   []*board.Task     // 要新開的任務，編號由排程器給
 	Updates    map[string]string // 其他任務的新狀態
 	Discussion []string          // 要記進整個流程討論的話
+	WaitFor    bool              // 排程器要把新問題任務加進原任務的 After，Asks 加一，AskTo 設成對象
 }
 
 func Next(in Input) Result {
 	t, r := in.Task, in.Report
 	res := Result{Updates: map[string]string{}, Summary: r.Summary}
 	switch r.Result {
+	case "asking":
+		return ask(in, res)
 	case "blocked":
 		res.Status = board.Blocked
 		res.Discussion = append(res.Discussion, "受阻："+r.Summary)
@@ -161,3 +166,47 @@ func headBrief(t *board.Task, tasks []*board.Task) string {
 }
 
 func stripPrefix(title string) string { return strings.TrimPrefix(title, "修正：") }
+
+// ask 員工發問：開一個問題任務給對方，原任務改成等回答。這裡不改原任務，只回報要做什麼。
+func ask(in Input, res Result) Result {
+	t, r := in.Task, in.Report
+	to, q := r.AskTo, r.Question
+	max := in.AskMax
+	if max <= 0 {
+		max = 3
+	}
+	if to == t.Role {
+		return askStop(res, "不能問自己："+q)
+	}
+	hired := false
+	for _, h := range in.Hired {
+		if h == to {
+			hired = true
+		}
+	}
+	if !hired {
+		return askStop(res, "想問 "+to+"，但公司沒有這個角色")
+	}
+	if t.Asks+1 > max {
+		return askStop(res, fmt.Sprintf("已問了 %d 題還沒解決：%s", t.Asks, q))
+	}
+	first := strings.SplitN(q, "\n", 2)[0]
+	if rs := []rune(first); len(rs) > 30 {
+		first = string(rs[:30]) + "…"
+	}
+	res.Status = board.Waiting
+	res.WaitFor = true
+	res.NewTasks = append(res.NewTasks, &board.Task{
+		Kind: board.KindQuestion, Role: to, Project: t.Project, Parent: t.ID,
+		Title: "回答 " + t.Role + " 的問題：" + first, Brief: q, CreatedBy: t.Role, Round: 1,
+	})
+	res.Discussion = append(res.Discussion, fmt.Sprintf("%s 問 %s：%s", t.Role, to, q))
+	return res
+}
+
+func askStop(res Result, summary string) Result {
+	res.Status = board.NeedsBoss
+	res.Summary = summary
+	res.Discussion = append(res.Discussion, "需使用者決策："+summary)
+	return res
+}
