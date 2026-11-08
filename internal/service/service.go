@@ -34,7 +34,6 @@ func xmlEscape(s string) string {
 
 // systemdQuote 把一段文字包成 systemd 認得的雙引號字串，反斜線、雙引號、百分號都要跳脫。
 func systemdQuote(s string) string {
-	s = strings.ReplaceAll(s, `$`, `$$`)
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	s = strings.ReplaceAll(s, `"`, `\"`)
 	s = strings.ReplaceAll(s, `%`, `%%`)
@@ -100,7 +99,7 @@ func unit(s Spec) string {
 Description=AI Office 排程器
 
 [Service]
-ExecStart=` + systemdQuote(s.Exe) + ` run
+ExecStart=` + systemdQuote(strings.ReplaceAll(s.Exe, `$`, `$$`)) + ` run
 WorkingDirectory=` + pct(s.Company) + `
 Environment=` + systemdQuote("OFFICE_HOME="+s.Company) + `
 Restart=on-failure

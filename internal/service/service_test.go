@@ -221,7 +221,7 @@ func TestUnit跳脫百分號與錢字號(t *testing.T) {
 	for _, body := range Files("linux", s, "/h") {
 		for _, want := range []string{
 			`ExecStart="/opt/a$$b/office" run`,
-			`Environment="OFFICE_HOME=/srv/50%%/co $$x"`,
+			`Environment="OFFICE_HOME=/srv/50%%/co $x"`,
 			"WorkingDirectory=/srv/50%%/co $x\n",
 			"StandardOutput=append:/srv/50%%/co $x/log/service.log\n",
 		} {
