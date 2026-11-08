@@ -107,3 +107,28 @@ func TestIsOpen(t *testing.T) {
 		}
 	}
 }
+
+func TestParseRenderCollabFields(t *testing.T) {
+	text := "---\nid: T0010\ntitle: 問設計\nproject: shop\nrole: engineer\nengine:\nstatus: waiting\nkind: question\nchat_msg: M0003\nsession: abc-123\nasks: 2\nask_to: designer\ncreated: 2026-11-08 10:00\ncreated_by: ceo\n---\n\n## 交代\nx\n\n## 討論\n\n## 回報\n"
+	task, err := Parse(text, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Kind != KindQuestion || task.ChatMsg != "M0003" || task.Session != "abc-123" || task.Asks != 2 || task.AskTo != "designer" || task.Status != Waiting {
+		t.Fatalf("欄位不對: %+v", task)
+	}
+	again, err := Parse(task.Render(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(again, task) {
+		t.Fatalf("往返後不一樣:\n%+v\n%+v", again, task)
+	}
+	if StatusText["waiting"] != "等回答" || KindChatReply != "chat-reply" || !task.Open() {
+		t.Fatal("waiting 常數或文字不對")
+	}
+	zero := &Task{ID: "T0011", Status: Todo}
+	if strings.Contains(zero.Render(), "asks: 0") {
+		t.Fatal("Asks 為 0 不該寫出")
+	}
+}

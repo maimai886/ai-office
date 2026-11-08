@@ -10,9 +10,11 @@ import (
 )
 
 const (
-	Begin   = "===OFFICE-REPORT==="
-	NewTask = "===NEW-TASK==="
-	End     = "===END==="
+	Begin     = "===OFFICE-REPORT==="
+	NewTask   = "===NEW-TASK==="
+	End       = "===END==="
+	Ask       = "===ASK==="
+	ChatBegin = "===OFFICE-CHAT==="
 )
 
 type Task struct {
@@ -26,6 +28,8 @@ type Report struct {
 	HasIssues bool
 	Body      string
 	NewTasks  []Task
+	AskTo     string
+	Question  string
 }
 
 // Parse 取輸出裡最後一個回報區塊。
@@ -40,6 +44,14 @@ func Parse(output string) (*Report, bool) {
 		block = block[:j]
 	}
 	parts := strings.Split(block, NewTask)
+	// 發問區塊可能在任何一段的最後，先全部切下來
+	var ask string
+	for i, p := range parts {
+		if k := strings.Index(p, Ask); k >= 0 {
+			ask = p[k+len(Ask):]
+			parts[i] = p[:k]
+		}
+	}
 	meta, body := splitHeader(parts[0])
 	r := &Report{Result: meta["result"], Summary: meta["summary"], Body: body}
 	if v, ok := meta["issues"]; ok {
@@ -48,9 +60,18 @@ func Parse(output string) (*Report, bool) {
 		}
 	}
 	switch r.Result {
-	case "done", "blocked", "needs-boss":
+	case "done", "blocked", "needs-boss", "asking":
 	default:
 		r.Result = "blocked"
+	}
+	if r.Result == "asking" {
+		to, q := parseAsk(ask)
+		if to == "" || q == "" {
+			r.Result = "blocked"
+			r.Summary = strings.TrimSpace(r.Summary + " 發問格式不完整")
+		} else {
+			r.AskTo, r.Question = to, q
+		}
 	}
 	for _, p := range parts[1:] {
 		m, b := splitHeader(p)
@@ -59,6 +80,31 @@ func Parse(output string) (*Report, bool) {
 		}
 	}
 	return r, true
+}
+
+// parseAsk 第一行要是「to: 角色代號」，其餘是問題。
+func parseAsk(s string) (string, string) {
+	s = strings.TrimSpace(s)
+	first, rest, _ := strings.Cut(s, "\n")
+	key, val, ok := strings.Cut(first, ":")
+	if !ok || strings.TrimSpace(key) != "to" {
+		return "", ""
+	}
+	return strings.TrimSpace(val), strings.TrimSpace(rest)
+}
+
+// ParseChat 取輸出裡最後一個聊天回覆區塊的文字。
+func ParseChat(output string) (string, bool) {
+	output = strings.ReplaceAll(output, "\r\n", "\n")
+	i := strings.LastIndex(output, ChatBegin)
+	if i < 0 {
+		return "", false
+	}
+	text := output[i+len(ChatBegin):]
+	if j := strings.Index(text, End); j >= 0 {
+		text = text[:j]
+	}
+	return strings.TrimSpace(text), true
 }
 
 // splitHeader 切開「key: value 幾行、--- 一行、內文」。

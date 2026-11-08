@@ -21,12 +21,19 @@ const (
 	Blocked   = "blocked"
 	Failed    = "failed"
 	Done      = "done"
+	Waiting   = "waiting"
+)
+
+// 任務種類
+const (
+	KindChatReply = "chat-reply"
+	KindQuestion  = "question"
 )
 
 // StatusText 是畫面和指令輸出用的中文狀態。
 var StatusText = map[string]string{
 	Todo: "待派", Doing: "執行中", Review: "移交中", NeedsBoss: "待決策",
-	Blocked: "受阻", Failed: "失敗", Done: "完成",
+	Blocked: "受阻", Failed: "失敗", Done: "完成", Waiting: "等回答",
 }
 
 type Task struct {
@@ -42,6 +49,11 @@ type Task struct {
 	Chain      string
 	Round      int
 	Target     string // 職務研究任務要建立的角色代號
+	Kind       string // 空字串是一般任務，chat-reply 是回聊天室，question 是被問的問題
+	ChatMsg    string // 觸發這個任務的聊天室訊息編號
+	Session    string // 對話代號，接續時使用
+	Asks       int    // 這個任務已經發問的次數
+	AskTo      string // 等哪個角色回答
 	Created    string
 	CreatedBy  string
 	Brief      string
@@ -50,7 +62,7 @@ type Task struct {
 	Path       string
 }
 
-var keys = []string{"id", "title", "project", "role", "engine", "status", "then", "after", "parent", "chain", "round", "target", "created", "created_by"}
+var keys = []string{"id", "title", "project", "role", "engine", "status", "then", "after", "parent", "chain", "round", "target", "kind", "chat_msg", "session", "asks", "ask_to", "created", "created_by"}
 
 // Open 代表這個任務還沒結束（完成和失敗以外都算）。
 func (t *Task) Open() bool { return t.Status != Done && t.Status != Failed }
@@ -81,6 +93,8 @@ func Parse(text, path string) (*Task, error) {
 		After: front.List(meta["after"]), Parent: meta["parent"], Chain: meta["chain"],
 		Round: round, Target: meta["target"], Created: meta["created"], CreatedBy: meta["created_by"], Path: path,
 	}
+	asks, _ := strconv.Atoi(meta["asks"])
+	t.Kind, t.ChatMsg, t.Session, t.Asks, t.AskTo = meta["kind"], meta["chat_msg"], meta["session"], asks, meta["ask_to"]
 	if t.Status == "" {
 		t.Status = Todo
 	}
@@ -117,6 +131,10 @@ func (t *Task) Render() string {
 		"status": t.Status, "then": front.FormatList(t.Then), "after": front.FormatList(t.After),
 		"parent": t.Parent, "chain": t.Chain, "round": strconv.Itoa(t.Round), "target": t.Target,
 		"created": t.Created, "created_by": t.CreatedBy,
+		"kind": t.Kind, "chat_msg": t.ChatMsg, "session": t.Session, "ask_to": t.AskTo,
+	}
+	if t.Asks > 0 {
+		meta["asks"] = strconv.Itoa(t.Asks)
 	}
 	if t.Round == 0 {
 		meta["round"] = "1"
