@@ -80,6 +80,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = withCompany(c, rest, cmdSchedule)
 	case "log":
 		err = withCompany(c, rest, cmdLog)
+	case "telegram":
+		err = withCompany(c, rest, cmdTelegram)
 	default:
 		err = usageError{fmt.Sprintf("未知的指令：%s。執行 office help 查看所有指令。", cmd)}
 	}
@@ -223,6 +225,12 @@ const helpText = `office：AI Office 命令列工具
   office log <T編號>                  這個任務整條鏈的執行、問答與相關聊天
   office log --date YYYY-MM-DD        指定日期
   office log --full <檔名或路徑>       印出一次執行的完整內容
+
+Telegram
+  office telegram setup [--token T]   設定機器人並用手機綁定
+  office telegram status              顯示設定與綁定狀態
+  office telegram test                送一則測試訊息
+  office telegram unbind              解除手機綁定（保留 token）
 
 狀態與執行
   office status                       各專案狀態與待決策事項

@@ -41,12 +41,7 @@ func cmdSchedule(c *ctx, co *company.Company, args []string) error {
 	case "add":
 		return scheduleAdd(c, co, list, flags, nowMin)
 	case "list":
-		if len(list) == 0 {
-			c.printf("（還沒有定時任務；用 office schedule add 新增）\n")
-		}
-		for _, s := range list {
-			c.printf("%s\n", scheduleLine(co, s, nowMin))
-		}
+		c.printf("%s\n", scheduleText(co, list, nowMin))
 		return nil
 	case "pause":
 		s, err := find()
@@ -137,6 +132,26 @@ func scheduleAdd(c *ctx, co *company.Company, list []*schedule.Schedule, flags m
 	}
 	c.printf("已新增 %s\n%s\n", s.ID, scheduleLine(co, s, nowMin))
 	return nil
+}
+
+// ScheduleText 是 office schedule list 的內容，指令和 Telegram 機器人共用。
+func ScheduleText(co *company.Company) string {
+	list, err := schedule.Load(co.Schedules())
+	if err != nil {
+		return "讀定時任務失敗：" + err.Error()
+	}
+	return scheduleText(co, list, truncMinute(time.Now()))
+}
+
+func scheduleText(co *company.Company, list []*schedule.Schedule, nowMin time.Time) string {
+	if len(list) == 0 {
+		return "（還沒有定時任務；用 office schedule add 新增）"
+	}
+	var lines []string
+	for _, s := range list {
+		lines = append(lines, scheduleLine(co, s, nowMin))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // scheduleLine 一行一筆：編號、頻率、專案、角色、標題、下次時間。

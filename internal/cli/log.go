@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -49,6 +50,34 @@ func cmdLog(c *ctx, co *company.Company, args []string) error {
 		}
 		day, dated = d, true
 	}
+	text, err := logText(co, pos, day, dated)
+	if err != nil {
+		return err
+	}
+	c.printf("%s", text)
+	return nil
+}
+
+// LogText 是 office log 的內容，Telegram 機器人用；arg 空字串是今天全公司，超過 max 字就截斷並提示用電腦看。
+func LogText(co *company.Company, arg string, max int) string {
+	var pos []string
+	if a := strings.TrimSpace(arg); a != "" {
+		pos = []string{a}
+	}
+	text, err := logText(co, pos, time.Now(), false)
+	if err != nil {
+		text = err.Error()
+	}
+	text = strings.TrimRight(text, "\n")
+	if r := []rune(text); max > 0 && len(r) > max {
+		text = string(r[:max]) + "\n……內容太長已截斷，完整內容請在電腦上用 office log 查看"
+	}
+	return text
+}
+
+// logText 依參數產生日誌文字：沒參數是當天全公司、任務編號是整條鏈、其他當成員工代號。
+func logText(co *company.Company, pos []string, day time.Time, dated bool) (string, error) {
+	var sb strings.Builder
 	titles := roleTitles(co)
 	runs := co.Runs()
 
@@ -56,17 +85,19 @@ func cmdLog(c *ctx, co *company.Company, args []string) error {
 	case len(pos) == 0:
 		es, err := journal.List(runs, day, day, nil)
 		if err != nil {
-			return err
+			return "", err
 		}
 		if len(es) == 0 {
-			c.printf("%s 沒有執行紀錄。\n", day.Format("2006-01-02"))
-			return nil
+			fmt.Fprintf(&sb, "%s 沒有執行紀錄。\n", day.Format("2006-01-02"))
+			return sb.String(), nil
 		}
 		for _, e := range es {
-			c.printf("%s\n", logLine(e, titles, false))
+			fmt.Fprintf(&sb, "%s\n", logLine(e, titles, false))
 		}
 	case taskIDRe.MatchString(pos[0]):
-		return printChain(c, co, strings.ToUpper(pos[0]), titles)
+		if err := printChain(&sb, co, strings.ToUpper(pos[0]), titles); err != nil {
+			return "", err
+		}
 	default:
 		role := pos[0]
 		from := day.AddDate(0, 0, -6)
@@ -75,17 +106,17 @@ func cmdLog(c *ctx, co *company.Company, args []string) error {
 		}
 		es, err := journal.List(runs, from, day, func(e journal.Entry) bool { return e.Role == role })
 		if err != nil {
-			return err
+			return "", err
 		}
 		if len(es) == 0 {
-			c.printf("%s 沒有執行紀錄。\n", role)
-			return nil
+			fmt.Fprintf(&sb, "%s 沒有執行紀錄。\n", role)
+			return sb.String(), nil
 		}
 		for _, e := range es {
-			c.printf("%s\n", logLine(e, titles, true))
+			fmt.Fprintf(&sb, "%s\n", logLine(e, titles, true))
 		}
 	}
-	return nil
+	return sb.String(), nil
 }
 
 // logLine 一次執行一行：09:00–09:14 T0012 工程師（claude）完成 改了 2 個檔。
@@ -122,7 +153,7 @@ type logRow struct {
 }
 
 // printChain 印出任務整條鏈的執行與相關聊天，依時間排序。
-func printChain(c *ctx, co *company.Company, id string, titles map[string]string) error {
+func printChain(w io.Writer, co *company.Company, id string, titles map[string]string) error {
 	tasks, _ := board.LoadAll(co.Board())
 	set, err := journal.ChainTasks(tasks, id)
 	if err != nil {
@@ -146,12 +177,12 @@ func printChain(c *ctx, co *company.Company, id string, titles map[string]string
 		}
 	}
 	if len(rows) == 0 {
-		c.printf("%s 這條鏈沒有執行紀錄。\n", id)
+		fmt.Fprintf(w, "%s 這條鏈沒有執行紀錄。\n", id)
 		return nil
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].key < rows[j].key })
 	for _, r := range rows {
-		c.printf("%s\n", r.line)
+		fmt.Fprintf(w, "%s\n", r.line)
 	}
 	return nil
 }

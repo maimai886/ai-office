@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 const tok = "123:SECRET"
@@ -109,5 +110,30 @@ func TestNon2xx與網路錯誤不含token(t *testing.T) {
 	_, err = c.GetMe(context.Background())
 	if err == nil || strings.Contains(err.Error(), "SECRET") {
 		t.Fatalf("網路錯誤 %v", err)
+	}
+}
+
+func TestHTTP404也當作token無效(t *testing.T) {
+	c, srv := newTest(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(404)
+		w.Write([]byte(`{"ok":false,"description":"Not Found"}`))
+	})
+	defer srv.Close()
+	_, err := c.GetUpdates(context.Background(), 0, 0)
+	if !errors.Is(err, ErrUnauthorized) || strings.Contains(err.Error(), "SECRET") {
+		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestHTTP429帶RetryAfter(t *testing.T) {
+	c, srv := newTest(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(429)
+		w.Write([]byte(`{"ok":false,"description":"Too Many Requests: retry after 5","parameters":{"retry_after":5}}`))
+	})
+	defer srv.Close()
+	_, err := c.GetUpdates(context.Background(), 0, 0)
+	var re *RetryError
+	if !errors.As(err, &re) || re.RetryAfter != 5*time.Second || strings.Contains(err.Error(), "SECRET") {
+		t.Fatalf("err=%v", err)
 	}
 }

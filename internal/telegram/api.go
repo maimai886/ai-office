@@ -18,6 +18,14 @@ var ErrUnauthorized = errors.New("telegram: token 無效")
 
 const maxRunes = 4000
 
+// RetryError 是 Telegram 回 429 要求等一下再呼叫，RetryAfter 是要等的時間。
+type RetryError struct {
+	RetryAfter time.Duration
+	msg        string
+}
+
+func (e *RetryError) Error() string { return e.msg }
+
 type Client struct {
 	Token string
 	Base  string
@@ -51,6 +59,9 @@ type envelope struct {
 	OK          bool            `json:"ok"`
 	Description string          `json:"description"`
 	Result      json.RawMessage `json:"result"`
+	Parameters  struct {
+		RetryAfter int `json:"retry_after"`
+	} `json:"parameters"`
 }
 
 // clean 把錯誤文字中的 token 換成 ***。
@@ -98,8 +109,15 @@ func (c *Client) call(ctx context.Context, method string, params any, out any) e
 	}
 	var env envelope
 	jerr := json.Unmarshal(raw, &env)
-	if resp.StatusCode == http.StatusUnauthorized {
+	// token 格式不對時 Telegram 回 404，當成 token 無效處理
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusNotFound {
 		return fmt.Errorf("%w：%s", ErrUnauthorized, c.clean(env.Description))
+	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return &RetryError{
+			RetryAfter: time.Duration(env.Parameters.RetryAfter) * time.Second,
+			msg:        c.clean(fmt.Sprintf("telegram %s 呼叫太頻繁，%d 秒後再試：%s", method, env.Parameters.RetryAfter, env.Description)),
+		}
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return c.fail("telegram %s 回應 HTTP %d：%s", method, resp.StatusCode, env.Description)

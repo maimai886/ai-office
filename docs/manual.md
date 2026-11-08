@@ -267,6 +267,50 @@ office schedule remove S001
 - 上一次開的任務還沒結束，這次會跳過，聊天室會寫「上次還沒做完，這次跳過」。
 - 也可以直接跟 CEO 說，它會幫你設定。
 
+## Telegram
+
+用手機看進度、回覆等老闆的任務、在聊天室發言。
+
+**第一次設定**
+
+1. 在 Telegram 搜尋 `@BotFather`，傳 `/newbot`。
+2. 依指示取名字，帳號名稱要以 `bot` 結尾，例如 `my_office_bot`。
+3. BotFather 會給一串 token，長得像 `123456789:ABC-DEF...`，複製下來。
+4. 電腦上執行 `office telegram setup`，貼上 token。
+5. 畫面出現「請用手機傳 /start 給 @你的機器人」後，5 分鐘內在手機上找到它傳 `/start`。
+6. 手機收到「已綁定」就完成。之後開著 `office run`，機器人就會一起運作。
+
+token 存在公司資料夾的 `secrets.json`，只有你能讀，也會自動加進 `.gitignore`。畫面上只會顯示末 4 碼。
+
+```bash
+office telegram status    # 機器人名稱、是否綁定、token 末 4 碼、通知範圍、日報時間
+office telegram test      # 送一則「AI 辦公室測試訊息」到手機
+office telegram unbind    # 解除手機綁定，token 保留；重新綁定再跑一次 setup
+```
+
+**手機上能做的事**
+
+| 傳什麼 | 做什麼 |
+|---|---|
+| 一般文字 | 以老闆身分送到聊天室，@ 規則照常 |
+| 回覆一則「【等你決定】」通知 | 等於 `office task reply 編號 文字` |
+| `/status` | 各專案狀態 |
+| `/log`、`/log engineer`、`/log T0012` | 工作日誌，太長會截斷，完整內容到電腦上看 |
+| `/approve T0012`、`/cancel T0012`、`/retry T0012` | 同名指令 |
+| `/schedule` | 定時任務清單 |
+| `/mute`、`/unmute`、`/verbose` | 聊天室通知：全部靜音、只推重要的、全部都推 |
+| `/help` | 指令說明 |
+
+只有綁定的那支手機帳號傳的訊息會被處理，其他人傳的一律不理。
+
+**機器人會主動推送**
+
+- 任務變成等老闆：馬上推「【等你決定】」，直接回覆那則訊息就是回覆任務。同一個任務只推一次，重開 `office run` 也不會重推。
+- 聊天室：預設只推系統訊息裡的完成、受阻、等老闆、失敗。`/mute` 之後聊天室都不推，但等老闆的任務仍然會推。
+- 每日日報：預設每天 09:00，內容是昨天完成的任務、正在跑的、等你決定的、今天會觸發的定時任務。改時間 `office config set telegram_daily 08:30`，不要日報就設成空字串。
+
+token 失效時機器人會停下來，聊天室會出現「Telegram token 失效，請重新設定」，請重新執行 `office telegram setup`。網路斷線會自動重試，不用處理。
+
 ## 14. 停止與移除
 
 - 停止：在 `office run` 的視窗按 Ctrl-C。正在跑的員工會被停掉，任務回到待派。

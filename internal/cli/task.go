@@ -86,52 +86,33 @@ func cmdTask(c *ctx, co *company.Company, args []string) error {
 		}
 		c.printf("%s", data)
 	case "reply":
-		t, err := load()
-		if err != nil {
+		if len(pos) < 1 {
+			return usageError{"請提供任務編號，例如 T0007"}
+		}
+		if _, err := load(); err != nil {
 			return err
 		}
 		text := strings.TrimSpace(strings.Join(pos[1:], " "))
 		if text == "" {
+			var err error
 			if text, err = readBody(c, flags); err != nil || strings.TrimSpace(text) == "" {
 				return usageError{"用法：office task reply <編號> <使用者的回答或修改意見>"}
 			}
 		}
-		return taskReply(c, co, t, text)
-	case "approve":
-		t, err := load()
+		msg, err := TaskAction(co, "reply", pos[0], text)
 		if err != nil {
 			return err
 		}
-		if t.Status != board.NeedsBoss || len(t.Then) == 0 || t.Then[0] != handoff.Boss {
-			return fmt.Errorf("%s 目前不是待確認狀態（目前狀態：%s）。回覆問題請使用 office task reply", t.ID, board.StatusText[t.Status])
+		c.printf("%s\n", msg)
+	case "approve", "retry", "cancel":
+		if len(pos) < 1 {
+			return usageError{"請提供任務編號，例如 T0007"}
 		}
-		tasks, _ := board.LoadAll(co.Board())
-		res := handoff.BossApprove(t, tasks)
-		runner.Apply(co, t, res, "boss")
-		c.printf("%s 已確認。%s\n", t.ID, nextHint(res))
-	case "retry":
-		t, err := load()
+		msg, err := TaskAction(co, args[0], pos[0], "")
 		if err != nil {
 			return err
 		}
-		if t.Status != board.Blocked && t.Status != board.Failed {
-			return fmt.Errorf("%s 目前狀態為「%s」，僅受阻或失敗的任務可以重新執行", t.ID, board.StatusText[t.Status])
-		}
-		t.Status = board.Todo
-		addDiscussion(co, t, "boss", "使用者要求重新執行")
-		c.printf("%s 已重新排入佇列\n", t.ID)
-	case "cancel":
-		t, err := load()
-		if err != nil {
-			return err
-		}
-		if !t.Open() {
-			return fmt.Errorf("%s 已結束", t.ID)
-		}
-		t.Status = board.Failed
-		t.Report = "使用者已取消"
-		addDiscussion(co, t, "boss", "使用者已取消此任務")
-		c.printf("已取消 %s（執行中的程序將在數秒內停止）\n", t.ID)
+		c.printf("%s\n", msg)
 	default:
 		return usageError{"用法：office task add|list|show|reply|approve|retry|cancel"}
 	}
@@ -234,24 +215,61 @@ func taskAdd(c *ctx, co *company.Company, flags map[string]string) error {
 	return nil
 }
 
-func taskReply(c *ctx, co *company.Company, t *board.Task, text string) error {
+// TaskAction 是 reply、approve、retry、cancel 的共用邏輯，指令和 Telegram 機器人都用它，回傳要給使用者看的結果。
+func TaskAction(co *company.Company, action, id, text string) (string, error) {
+	t, err := board.Load(co.Board(), strings.ToUpper(strings.TrimSpace(id)))
+	if err != nil {
+		return "", err
+	}
+	switch action {
+	case "reply":
+		if strings.TrimSpace(text) == "" {
+			return "", usageError{"用法：office task reply <編號> <使用者的回答或修改意見>"}
+		}
+		return taskReply(co, t, text)
+	case "approve":
+		if t.Status != board.NeedsBoss || len(t.Then) == 0 || t.Then[0] != handoff.Boss {
+			return "", fmt.Errorf("%s 目前不是待確認狀態（目前狀態：%s）。回覆問題請使用 office task reply", t.ID, board.StatusText[t.Status])
+		}
+		tasks, _ := board.LoadAll(co.Board())
+		res := handoff.BossApprove(t, tasks)
+		runner.Apply(co, t, res, "boss")
+		return fmt.Sprintf("%s 已確認。%s", t.ID, nextHint(res)), nil
+	case "retry":
+		if t.Status != board.Blocked && t.Status != board.Failed {
+			return "", fmt.Errorf("%s 目前狀態為「%s」，僅受阻或失敗的任務可以重新執行", t.ID, board.StatusText[t.Status])
+		}
+		t.Status = board.Todo
+		addDiscussion(co, t, "boss", "使用者要求重新執行")
+		return fmt.Sprintf("%s 已重新排入佇列", t.ID), nil
+	case "cancel":
+		if !t.Open() {
+			return "", fmt.Errorf("%s 已結束", t.ID)
+		}
+		t.Status = board.Failed
+		t.Report = "使用者已取消"
+		addDiscussion(co, t, "boss", "使用者已取消此任務")
+		return fmt.Sprintf("已取消 %s（執行中的程序將在數秒內停止）", t.ID), nil
+	}
+	return "", usageError{"不認得的動作：" + action + "，可用 reply、approve、retry、cancel"}
+}
+
+func taskReply(co *company.Company, t *board.Task, text string) (string, error) {
 	if t.Status == board.NeedsBoss && len(t.Then) > 0 && t.Then[0] == handoff.Boss {
 		role, _ := roster.Get(co.Dir, t.Role)
 		checks := role != nil && role.Checks
 		tasks, _ := board.LoadAll(co.Board())
 		res := handoff.BossRevise(t, tasks, text, checks, co.Cfg.Handoff.MaxRounds+1)
 		runner.Apply(co, t, res, "boss")
-		c.printf("已將修改意見移交給 %s（%s）\n", res.NewTasks[0].Role, res.NewTasks[0].Title)
-		return nil
+		return fmt.Sprintf("已將修改意見移交給 %s（%s）", res.NewTasks[0].Role, res.NewTasks[0].Title), nil
 	}
 	if !t.Open() {
-		return fmt.Errorf("%s 已結束", t.ID)
+		return "", fmt.Errorf("%s 已結束", t.ID)
 	}
 	t.Brief = strings.TrimSpace(t.Brief) + "\n\n### 使用者回覆（" + now() + "）\n" + text
 	if t.Status == board.NeedsBoss || t.Status == board.Blocked {
 		t.Status = board.Todo
 	}
 	addDiscussion(co, t, "boss", "使用者回覆："+text)
-	c.printf("已記錄回覆至 %s，%s\n", t.ID, map[bool]string{true: "任務已重新排入佇列", false: "將於下次執行時提供給成員"}[t.Status == board.Todo])
-	return nil
+	return fmt.Sprintf("已記錄回覆至 %s，%s", t.ID, map[bool]string{true: "任務已重新排入佇列", false: "將於下次執行時提供給成員"}[t.Status == board.Todo]), nil
 }

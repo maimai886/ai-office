@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -93,12 +94,19 @@ func firstLine(s, fallback string) string {
 }
 
 func cmdStatus(c *ctx, co *company.Company, args []string) error {
+	c.printf("%s", StatusText(co))
+	return nil
+}
+
+// StatusText 是 office status 的內容，指令和 Telegram 機器人共用。
+func StatusText(co *company.Company) string {
+	var sb strings.Builder
 	tasks, _ := board.LoadAll(co.Board())
 	lines := projectLines(co, tasks, runner.ReadRunning(co))
 	if len(lines) == 0 {
-		c.printf("尚未登記任何專案。請使用 office project add <資料夾>。\n")
+		fmt.Fprintf(&sb, "尚未登記任何專案。請使用 office project add <資料夾>。\n")
 	} else {
-		w := tabwriter.NewWriter(c.out, 0, 2, 2, ' ', 0)
+		w := tabwriter.NewWriter(&sb, 0, 2, 2, ' ', 0)
 		fmt.Fprintln(w, "專案\t狀態\t目前作業\t待決策事項")
 		for _, l := range lines {
 			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", l.Project, l.State, l.Now, l.Next)
@@ -112,19 +120,19 @@ func cmdStatus(c *ctx, co *company.Company, args []string) error {
 		}
 	}
 	if len(waiting) > 0 {
-		c.printf("\n待決策事項：\n")
+		fmt.Fprintf(&sb, "\n待決策事項：\n")
 		for _, t := range waiting {
 			how := "office task reply " + t.ID + " <回答>"
 			if len(t.Then) > 0 && t.Then[0] == "boss" {
 				how = "office task approve " + t.ID + "，或 office task reply " + t.ID + " <要改的地方>"
 			}
-			c.printf("  %s（%s）%s\n    %s\n    → %s\n", t.ID, t.Project, t.Title, firstLine(t.Report, ""), how)
+			fmt.Fprintf(&sb, "  %s（%s）%s\n    %s\n    → %s\n", t.ID, t.Project, t.Title, firstLine(t.Report, ""), how)
 		}
 	}
 	if len(runner.ReadRunning(co)) == 0 && hasTodo(tasks) {
-		c.printf("\n注意：佇列中有任務，但排程器未啟動。請執行 office run。\n")
+		fmt.Fprintf(&sb, "\n注意：佇列中有任務，但排程器未啟動。請執行 office run。\n")
 	}
-	return nil
+	return sb.String()
 }
 
 func hasTodo(tasks []*board.Task) bool {
