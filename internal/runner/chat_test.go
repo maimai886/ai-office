@@ -139,12 +139,19 @@ func TestChatRestartNoDuplicate(t *testing.T) {
 	}
 }
 
-func TestChatCursorSeedSkipsOld(t *testing.T) {
+// 新使用者照手冊先 office chat 再 office run，第一次啟動前寫的訊息也要處理。
+func TestChatFirstRunHandlesEarlierMessages(t *testing.T) {
 	e := setup(t)
-	e.boss(t, "@engineer 很久以前的話")
+	msg := e.boss(t, "@engineer 第一次 run 之前寫的話")
+	e.script(msg.ID, chatOut("收到"))
 	tasks := e.tick(t)
-	if n := len(chatReplies(tasks)); n != 0 {
-		t.Fatalf("第一次啟動不處理舊訊息，得到 %d", n)
+	if n := len(chatReplies(tasks)); n != 1 {
+		t.Fatalf("第一次啟動要處理之前寫的訊息，得到 %d", n)
+	}
+	e.r = New(e.c)
+	e.r.Timeout = 5 * time.Second
+	if n := len(chatReplies(e.tick(t))); n != 1 {
+		t.Fatalf("重啟後不能再處理一次，得到 %d", n)
 	}
 }
 

@@ -47,16 +47,20 @@ func (r *Runner) seedSeenLocked() {
 	r.saveSeenLocked()
 }
 
-// newMessagesLocked 讀游標之後的新訊息。第一次啟動或游標壞掉時重設游標，不回傳舊訊息。
+// newMessagesLocked 讀游標之後的新訊息。
+// 第一次啟動還沒有游標檔時從頭讀，使用者在第一次 office run 之前寫的訊息也會處理；
+// 游標壞掉時才重設到最新一則，不回傳舊訊息。
 func (r *Runner) newMessagesLocked() []chat.Message {
 	if !r.chatLoaded {
 		r.chatLoaded = true
 		data, err := os.ReadFile(r.seenPath())
-		if err != nil {
-			r.seedSeenLocked()
-			return nil
+		if err == nil {
+			r.chatSeen = strings.TrimSpace(string(data))
+		} else {
+			// 空白游標代表從頭讀，先存起來，之後的啟動照游標接著讀
+			r.chatSeen = ""
+			r.saveSeenLocked()
 		}
-		r.chatSeen = strings.TrimSpace(string(data))
 	}
 	from := r.chatSeen
 	if from == "" {
