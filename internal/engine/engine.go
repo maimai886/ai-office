@@ -85,7 +85,7 @@ func Run(ctx context.Context, e config.Engine, readonly bool, prompt, dir, logPa
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Dir = dir
 	cmd.WaitDelay = 3 * time.Second
-	setGroup(cmd)
+	afterStart := setGroup(cmd)
 	if !viaArg {
 		cmd.Stdin = strings.NewReader(prompt)
 	}
@@ -102,8 +102,9 @@ func Run(ctx context.Context, e config.Engine, readonly bool, prompt, dir, logPa
 	w := io.MultiWriter(&buf, logf)
 	cmd.Stdout, cmd.Stderr = w, w
 	if err = cmd.Start(); err == nil {
-		afterStart(cmd)
+		cleanup := afterStart()
 		err = cmd.Wait()
+		cleanup()
 	}
 	if ctx.Err() != nil {
 		return buf.String(), ctx.Err()
