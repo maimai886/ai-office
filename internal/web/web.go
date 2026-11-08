@@ -280,17 +280,48 @@ func BuildState(c *company.Company, running []runner.RunInfo, runnerUp bool, now
 	return st, nil
 }
 
-// Handler 提供網頁、/api/state、專案登記。
-func Handler(c *company.Company, running func() []runner.RunInfo) http.Handler {
+// TelegramStatus 是網頁看到的 Telegram 狀態，只有遮住的 token。
+type TelegramStatus struct {
+	Configured  bool   `json:"configured"`
+	Bound       bool   `json:"bound"`
+	State       string `json:"state"` // 未設定、等待綁定、已綁定
+	BotName     string `json:"bot_name"`
+	TokenMasked string `json:"token_masked"`
+	Notify      string `json:"notify"`
+	Daily       string `json:"daily"`
+}
+
+// TelegramAPI 由 cli 實作：設定時會先停掉正在跑的機器人，綁定完再啟動。
+type TelegramAPI interface {
+	Setup(token string) (botName string, err error)
+	Status() TelegramStatus
+	Test() error
+	Unbind() error
+}
+
+// ServiceAPI 由 cli 實作，結果和 office service 指令相同。
+type ServiceAPI interface {
+	Install() error
+	Uninstall() error
+	Status() (installed, running bool, detail string)
+}
+
+// Deps 是網頁需要、但由外面提供的功能。沒提供的 Telegram 或背景服務 API 回 503。
+type Deps struct {
+	Running  func() []runner.RunInfo
+	Telegram TelegramAPI
+	Service  ServiceAPI
+}
+
+// Handler 提供網頁、/api/state、專案登記，以及設定、定時任務、聊天、日誌、Telegram、背景服務的 API。
+func Handler(c *company.Company, d Deps) http.Handler {
+	running := d.Running
+	if running == nil {
+		running = func() []runner.RunInfo { return nil }
+	}
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(assets.FS, "web")
 	mux.Handle("/", http.FileServer(http.FS(static)))
-	writeJSON := func(w http.ResponseWriter, code int, v any) {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(code)
-		json.NewEncoder(w).Encode(v)
-	}
 	fail := func(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	}
@@ -302,14 +333,6 @@ func Handler(c *company.Company, running func() []runner.RunInfo) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, st)
 	})
-	// 專案登記：只接受本機網頁送來的 JSON，擋掉其他網站偷送表單
-	sameOrigin := func(r *http.Request) bool {
-		if r.Method != http.MethodPost || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-			return false
-		}
-		o := r.Header.Get("Origin")
-		return o == "" || strings.HasPrefix(o, "http://127.0.0.1:") || strings.HasPrefix(o, "http://localhost:")
-	}
 	mux.HandleFunc("/api/candidates", func(w http.ResponseWriter, r *http.Request) {
 		root := r.URL.Query().Get("root")
 		if root == "" {
@@ -330,8 +353,15 @@ func Handler(c *company.Company, running func() []runner.RunInfo) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]any{"root": root, "candidates": list})
 	})
 	mux.HandleFunc("/api/settings", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			getSettings(w, c)
+			return
+		}
+		if !allow(w, r, http.MethodPost) {
+			return
+		}
 		if !sameOrigin(r) {
-			http.Error(w, "forbidden", http.StatusForbidden)
+			jsonErr(w, http.StatusForbidden, errCrossOrigin)
 			return
 		}
 		var req map[string]string
@@ -399,6 +429,15 @@ func Handler(c *company.Company, running func() []runner.RunInfo) http.Handler {
 			fail(w, errUnknown)
 		}
 	})
+	a := &api{c: c, d: d}
+	mux.HandleFunc("/api/schedules", a.schedules)
+	mux.HandleFunc("/api/schedules/{id}/{action}", a.scheduleAction)
+	mux.HandleFunc("/api/chat", a.chat)
+	mux.HandleFunc("/api/log", a.log)
+	mux.HandleFunc("/api/log/file", a.logFile)
+	mux.HandleFunc("/api/telegram/{action}", a.telegram)
+	mux.HandleFunc("/api/service", a.service)
+	mux.HandleFunc("/api/service/{action}", a.service)
 	return mux
 }
 

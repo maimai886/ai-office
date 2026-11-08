@@ -1,9 +1,9 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -189,61 +189,20 @@ func printChain(w io.Writer, co *company.Company, id string, titles map[string]s
 
 // printFullLog 印出一份日誌。只認 log/runs 底下的檔案：純檔名會在裡面找，路徑必須落在裡面。
 func printFullLog(c *ctx, co *company.Company, name string) error {
-	root, err := filepath.EvalSymlinks(co.Runs())
-	if err != nil {
-		return fmt.Errorf("找不到日誌資料夾 %s", co.Runs())
-	}
-	var target string
-	if !strings.ContainsAny(name, `/\`) {
-		var found []string
-		for _, n := range []string{name, name + ".md"} {
-			filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-				if err == nil && !d.IsDir() && d.Name() == n {
-					found = append(found, p)
-				}
-				return nil
-			})
-			if len(found) > 0 {
-				break
-			}
-		}
-		// 每天編號重新算，同名檔取最新的一天，其他天提示完整寫法
-		sort.Strings(found)
-		if len(found) > 0 {
-			target = found[len(found)-1]
-		}
-		if len(found) > 1 {
-			var others []string
-			for _, p := range found[:len(found)-1] {
-				others = append(others, filepath.Base(filepath.Dir(p))+"/"+filepath.Base(p))
-			}
-			fmt.Fprintf(c.err, "另外 %d 天也有同名檔，印的是最新的；要看其他天請寫 %s\n", len(others), strings.Join(others, "、"))
-		}
-	} else {
-		cands := []string{name}
-		if !filepath.IsAbs(name) {
-			cands = append(cands, filepath.Join(root, name))
-		}
-		for _, cand := range cands {
-			if st, err := os.Stat(cand); err == nil && !st.IsDir() {
-				target = cand
-				break
-			}
-		}
-	}
-	if target == "" {
-		return fmt.Errorf("找不到日誌 %s", name)
-	}
-	real, err := filepath.EvalSymlinks(target)
-	if err != nil {
-		return fmt.Errorf("找不到日誌 %s", name)
-	}
-	if abs, err := filepath.Abs(real); err == nil {
-		real = abs
-	}
-	rel, err := filepath.Rel(root, real)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+	real, others, err := journal.ResolveFile(co.Runs(), name)
+	switch {
+	case errors.Is(err, journal.ErrOutside):
 		return fmt.Errorf("只能查看 %s 底下的日誌", co.Runs())
+	case errors.Is(err, journal.ErrNotFound):
+		if _, statErr := os.Stat(co.Runs()); statErr != nil {
+			return fmt.Errorf("找不到日誌資料夾 %s", co.Runs())
+		}
+		return fmt.Errorf("找不到日誌 %s", name)
+	case err != nil:
+		return err
+	}
+	if len(others) > 0 {
+		fmt.Fprintf(c.err, "另外 %d 天也有同名檔，印的是最新的；要看其他天請寫 %s\n", len(others), strings.Join(others, "、"))
 	}
 	data, err := os.ReadFile(real)
 	if err != nil {

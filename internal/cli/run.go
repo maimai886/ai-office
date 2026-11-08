@@ -17,7 +17,6 @@ import (
 	"github.com/maimai886/ai-office/internal/awake"
 	"github.com/maimai886/ai-office/internal/company"
 	"github.com/maimai886/ai-office/internal/runner"
-	"github.com/maimai886/ai-office/internal/secrets"
 	"github.com/maimai886/ai-office/internal/web"
 )
 
@@ -108,6 +107,7 @@ func cmdRun(c *ctx, co *company.Company, args []string) error {
 	ctx, stop := signal.NotifyContext(baseContext(), stopSignals()...)
 	defer stop()
 
+	tg := newTelegramManager(c, co.Dir, ctx)
 	var srv *http.Server
 	if flags["no-web"] != "true" {
 		port := co.Cfg.Web.Port
@@ -121,28 +121,13 @@ func cmdRun(c *ctx, co *company.Company, args []string) error {
 		if err != nil {
 			return fmt.Errorf("無法啟動網頁服務（%s 可能已被占用，請用 --port 指定其他埠號）：%v", addr, err)
 		}
-		srv = &http.Server{Handler: web.Handler(co, r.Running), ReadHeaderTimeout: 5 * time.Second}
+		srv = &http.Server{Handler: web.Handler(co, web.Deps{Running: r.Running, Telegram: tg, Service: serviceAPI{dir: co.Dir}}), ReadHeaderTimeout: 5 * time.Second}
 		go srv.Serve(ln)
 		c.printf("網頁介面：http://%s\n", addr)
 	}
 	c.printf("排程器已啟動（工作區：%s）。按 Ctrl-C 停止。\n", company.ShortPath(co.Dir))
 
-	botDone := make(chan struct{})
-	telegramBound := false
-	if s, err := secrets.Load(co.Dir); err != nil {
-		fmt.Fprintf(c.err, "讀 secrets.json 時出錯，Telegram 機器人不啟動：%v\n", err)
-		close(botDone)
-	} else if s.Telegram.Token != "" && s.Telegram.UserID != 0 {
-		telegramBound = true
-		bot := newTelegramBot(c, co.Dir, s.Telegram.Token)
-		go func() {
-			defer close(botDone)
-			bot.Run(ctx)
-		}()
-		c.printf("Telegram 機器人已啟動：@%s\n", s.Telegram.BotName)
-	} else {
-		close(botDone)
-	}
+	tg.Start()
 
 	guard := &sleepGuard{c: c}
 	defer guard.close()
@@ -152,7 +137,7 @@ func cmdRun(c *ctx, co *company.Company, args []string) error {
 		if err := r.Tick(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			fmt.Fprintf(c.err, "掃任務清單時出錯：%v\n", err)
 		}
-		guard.update(co.Cfg.SleepPrevented() && (len(r.Running()) > 0 || telegramBound))
+		guard.update(co.Cfg.SleepPrevented() && (len(r.Running()) > 0 || tg.Running()))
 		if now := time.Now(); pruneDue(lastPrune, now) {
 			lastPrune = now.Format("2006-01-02")
 			if err := pruneOld(co, now); err != nil {
@@ -163,7 +148,7 @@ func cmdRun(c *ctx, co *company.Company, args []string) error {
 		case <-ctx.Done():
 			c.printf("\n正在停止，等待執行中的任務結束……\n")
 			r.Wait()
-			<-botDone
+			tg.Stop()
 			if srv != nil {
 				shutdown, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 				srv.Shutdown(shutdown)

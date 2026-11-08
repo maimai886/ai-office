@@ -17,27 +17,10 @@ import (
 
 func now() string { return time.Now().Format("2006-01-02 15:04") }
 
-// checkSteps 流程順序裡的每個角色都要在成員名單裡（boss 除外）。
-func checkSteps(co *company.Company, steps []string) error {
-	for _, s := range steps {
-		if s == handoff.Boss {
-			continue
-		}
-		if _, err := roster.Get(co.Dir, s); err != nil {
-			return fmt.Errorf("%s 不在成員名單中（目前成員：%s）。請先執行 office role add %s", s, hiredNames(co), s)
-		}
-	}
-	return nil
-}
+// checkSteps 流程順序裡的每個角色都要在成員名單裡，boss 不用。
+func checkSteps(co *company.Company, steps []string) error { return runner.CheckSteps(co, steps) }
 
-func hiredNames(co *company.Company) string {
-	hired, _ := roster.Hired(co.Dir)
-	var names []string
-	for _, r := range hired {
-		names = append(names, r.Name)
-	}
-	return strings.Join(names, "、")
-}
+func hiredNames(co *company.Company) string { return runner.HiredNames(co) }
 
 func cmdTask(c *ctx, co *company.Company, args []string) error {
 	if len(args) == 0 {

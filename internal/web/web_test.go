@@ -82,7 +82,7 @@ func TestBuildState(t *testing.T) {
 
 func TestHandler(t *testing.T) {
 	c := setup(t)
-	h := Handler(c, func() []runner.RunInfo { return nil })
+	h := Handler(c, Deps{Running: func() []runner.RunInfo { return nil }})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "/three.min.js") {
@@ -103,7 +103,7 @@ func TestHandler(t *testing.T) {
 
 func TestProjectsAPI(t *testing.T) {
 	c := setup(t)
-	h := Handler(c, func() []runner.RunInfo { return nil })
+	h := Handler(c, Deps{Running: func() []runner.RunInfo { return nil }})
 	root := t.TempDir()
 	os.Mkdir(filepath.Join(root, "blog"), 0o755)
 
