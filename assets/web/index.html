@@ -1026,9 +1026,15 @@ async function refresh() {
   } catch (e) { $("chip-runner").style.display = ""; }
 }
 async function post(url, body) {
+  // 連不上或連線中斷時 fetch 會丟 TypeError；伺服器有回錯誤時標上 fromServer
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.error || "操作失敗");
+  let data = null;
+  try { data = await r.json(); } catch (e) { if (r.ok) throw e; }
+  if (!r.ok) {
+    const err = new Error((data && data.error) || "操作失敗，伺服器回應 " + r.status);
+    err.fromServer = true;
+    throw err;
+  }
   return data;
 }
 $("mode").onchange = async () => {
@@ -1166,8 +1172,8 @@ $("chatsend").onclick = sendChat;
 let mentionList = [], mentionAt = 0;
 function hideMention() { $("mention").hidden = true; mentionList = []; }
 function mentionQuery() {
-  const el = $("chatin"), m = el.value.slice(0, el.selectionStart).match(/@([a-z0-9-]*)$/i);
-  return m ? m[1].toLowerCase() : null;
+  const el = $("chatin"), m = el.value.slice(0, el.selectionStart).match(/@([^\s@]*)$/);
+  return m ? m[1] : null;
 }
 function drawMention() {
   $("mention").replaceChildren(...mentionList.map((s, i) => h("button", {
@@ -1179,13 +1185,14 @@ function drawMention() {
 function updateMention() {
   const q = mentionQuery();
   if (q == null || !state) return hideMention();
-  mentionList = state.staff.filter(s => s.name.toLowerCase().startsWith(q) || (q && s.title.includes(q)));
+  const lower = q.toLowerCase();
+  mentionList = state.staff.filter(s => s.name.toLowerCase().startsWith(lower) || (q && s.title.includes(q)));
   mentionAt = 0;
   drawMention();
 }
 function pickMention(name) {
   const el = $("chatin"), pos = el.selectionStart;
-  const before = el.value.slice(0, pos).replace(/@[a-z0-9-]*$/i, "@" + name + " ");
+  const before = el.value.slice(0, pos).replace(/@[^\s@]*$/, "@" + name + " ");
   el.value = before + el.value.slice(pos);
   el.selectionStart = el.selectionEnd = before.length;
   el.focus();
@@ -1429,7 +1436,11 @@ async function loadService() {
   const btn = st.installed
     ? h("button", { type: "button", onclick: async () => {
         if (!confirm("確定要移除背景服務嗎？移除後這個網頁可能會跟著停止。")) return;
-        try { await post("/api/service/uninstall", {}); } catch (e) { /* 服務停掉時連線會斷，當作已送出 */ }
+        try { await post("/api/service/uninstall", {}); }
+        catch (e) {
+          // 伺服器回的錯誤照實顯示；連線斷掉代表服務可能已經停了
+          if (e.fromServer) { flash(msg, e.message, true); loadService().catch(() => {}); return; }
+        }
         flash(msg, "已送出移除，若網頁斷線代表服務已停止");
         setTimeout(() => loadService().catch(() => {}), 1500);
       } }, "移除")
@@ -1443,7 +1454,8 @@ async function loadService() {
 
 /* ========== 網址 #settings、#chat、#log=角色或任務編號：開啟時直接打開對應畫面 ========== */
 function applyHash() {
-  const v = decodeURIComponent(location.hash.slice(1));
+  let v;
+  try { v = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
   if (v === "settings") openDrawer();
   else if (v === "chat") setTab("chat");
   else if (v.startsWith("log=")) {
