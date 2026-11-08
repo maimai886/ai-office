@@ -153,7 +153,8 @@ func (b *Bot) Bind(ctx context.Context) error {
 				offset = u.UpdateID + 1
 			}
 			m := u.Message
-			if m == nil || m.From.ID == 0 {
+			// 只接受私訊，群組裡的 /start 不理，免得綁到群組
+			if m == nil || m.From.ID == 0 || m.Chat.Type != "private" {
 				continue
 			}
 			if cmd, _ := command(m.Text); cmd != "/start" {
@@ -210,6 +211,15 @@ func (b *Bot) say(text string) {
 func (b *Bot) pollLoop(ctx context.Context, dead func()) {
 	var offset int64
 	fails := 0
+	unauthorized := false
+	defer func() {
+		// 結束前讓 Telegram 知道處理過的訊息收到了，重開時才不會再執行一次
+		if offset > 0 && !unauthorized {
+			c, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			b.API.GetUpdates(c, offset, 0)
+		}
+	}()
 	for ctx.Err() == nil {
 		ups, err := b.API.GetUpdates(ctx, offset, pollSec)
 		if err != nil {
@@ -217,6 +227,7 @@ func (b *Bot) pollLoop(ctx context.Context, dead func()) {
 				return
 			}
 			if errors.Is(err, ErrUnauthorized) {
+				unauthorized = true
 				dead()
 				return
 			}
@@ -243,6 +254,7 @@ func (b *Bot) pollLoop(ctx context.Context, dead func()) {
 			}
 			if err := b.Handle(ctx, u.Message); err != nil {
 				if errors.Is(err, ErrUnauthorized) {
+					unauthorized = true
 					dead()
 					return
 				}
@@ -259,15 +271,11 @@ func (b *Bot) pushLoop(ctx context.Context, dead func()) {
 	}
 	t := time.NewTicker(every)
 	defer t.Stop()
+	st := &pushState{}
 	for {
-		if err := b.pushOnce(ctx); err != nil {
-			if errors.Is(err, ErrUnauthorized) {
-				dead()
-				return
-			}
-			if ctx.Err() == nil {
-				b.warn("Telegram 推送失敗：%v", err)
-			}
+		if err := b.pushStep(ctx, st); err != nil {
+			dead()
+			return
 		}
 		select {
 		case <-ctx.Done():
@@ -275,6 +283,49 @@ func (b *Bot) pushLoop(ctx context.Context, dead func()) {
 		case <-t.C:
 		}
 	}
+}
+
+// pushState 記錄推送連續失敗的狀態，用來退避。
+type pushState struct {
+	fails   int
+	until   time.Time // 這個時間之前不再嘗試
+	failing bool
+}
+
+// pushStep 時間到了才推送一輪；失敗依 2、4、8…最多 60 秒退避，429 照 RetryAfter 等，成功就重置。
+// 只有 token 失效會回傳錯誤。
+func (b *Bot) pushStep(ctx context.Context, st *pushState) error {
+	now := b.now()
+	if now.Before(st.until) {
+		return nil
+	}
+	err := b.pushOnce(ctx)
+	if err == nil {
+		if st.failing {
+			b.warn("Telegram 推送恢復正常")
+		}
+		*st = pushState{}
+		return nil
+	}
+	if errors.Is(err, ErrUnauthorized) {
+		return err
+	}
+	if ctx.Err() != nil {
+		return nil
+	}
+	wait := backoff(st.fails)
+	var re *RetryError
+	if errors.As(err, &re) && re.RetryAfter > 0 {
+		wait = re.RetryAfter
+	} else {
+		st.fails++
+	}
+	st.until = now.Add(wait)
+	if !st.failing {
+		st.failing = true
+		b.warn("Telegram 推送失敗，之後會自動重試：%v", err)
+	}
+	return nil
 }
 
 // ids 回傳綁定的使用者與聊天，每次重讀 secrets，解除綁定能馬上生效。
@@ -308,7 +359,7 @@ func command(text string) (string, string) {
 	return strings.ToLower(head), strings.TrimSpace(rest)
 }
 
-// Handle 處理一則訊息（Run 內部用，匯出給測試）。
+// Handle 處理一則訊息，Run 內部用，匯出給測試。
 func (b *Bot) Handle(ctx context.Context, m *Msg) error {
 	user, _, err := b.ids()
 	if err != nil {
@@ -655,7 +706,7 @@ func (b *Bot) dailyText(now time.Time) string {
 	section := func(title string, lines []string) {
 		sb.WriteString("\n" + title + "\n")
 		if len(lines) == 0 {
-			sb.WriteString("  （沒有）\n")
+			sb.WriteString("  沒有\n")
 		}
 		for _, l := range lines {
 			sb.WriteString(l + "\n")

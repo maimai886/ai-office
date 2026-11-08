@@ -39,7 +39,8 @@ type User struct {
 }
 
 type Chat struct {
-	ID int64 `json:"id"`
+	ID   int64  `json:"id"`
+	Type string `json:"type"` // private 是私訊，group、supergroup、channel 是群組或頻道
 }
 
 type Msg struct {

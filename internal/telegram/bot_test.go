@@ -33,11 +33,15 @@ type sent struct {
 
 // fakeTG 是假的 Telegram：記錄每次 sendMessage，getUpdates 依序回腳本，腳本用完就等到請求取消。
 type fakeTG struct {
-	mu      sync.Mutex
-	sent    []sent
-	offsets []int64
-	script  []func(w http.ResponseWriter)
-	nextID  int64
+	mu       sync.Mutex
+	sent     []sent
+	offsets  []int64
+	timeouts []int64
+	script   []func(w http.ResponseWriter)
+	nextID   int64
+	attempts int
+	// sendFail 不是 nil 時 sendMessage 改由它回應，回 false 代表照常成功。
+	sendFail func(w http.ResponseWriter) bool
 }
 
 func (f *fakeTG) handler(w http.ResponseWriter, r *http.Request) {
@@ -46,6 +50,11 @@ func (f *fakeTG) handler(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/sendMessage"):
 		f.mu.Lock()
+		f.attempts++
+		if f.sendFail != nil && f.sendFail(w) {
+			f.mu.Unlock()
+			return
+		}
 		f.nextID++
 		id := f.nextID
 		f.sent = append(f.sent, sent{int64(body["chat_id"].(float64)), body["text"].(string)})
@@ -54,6 +63,8 @@ func (f *fakeTG) handler(w http.ResponseWriter, r *http.Request) {
 	case strings.HasSuffix(r.URL.Path, "/getUpdates"):
 		f.mu.Lock()
 		f.offsets = append(f.offsets, int64(body["offset"].(float64)))
+		timeout := int64(body["timeout"].(float64))
+		f.timeouts = append(f.timeouts, timeout)
 		var step func(w http.ResponseWriter)
 		if len(f.script) > 0 {
 			step, f.script = f.script[0], f.script[1:]
@@ -61,6 +72,10 @@ func (f *fakeTG) handler(w http.ResponseWriter, r *http.Request) {
 		f.mu.Unlock()
 		if step != nil {
 			step(w)
+			return
+		}
+		if timeout == 0 {
+			w.Write([]byte(`{"ok":true,"result":[]}`))
 			return
 		}
 		<-r.Context().Done()
@@ -173,7 +188,8 @@ func TestBind記下ChatID與UserID(t *testing.T) {
 	r := newRig(t, false)
 	r.tg.script = []func(http.ResponseWriter){
 		body(`{"ok":true,"result":[]}`),
-		body(`{"ok":true,"result":[{"update_id":5,"message":{"message_id":1,"from":{"id":42},"chat":{"id":7},"text":"/start"}}]}`),
+		body(`{"ok":true,"result":[{"update_id":4,"message":{"message_id":1,"from":{"id":42},"chat":{"id":-100,"type":"group"},"text":"/start"}}]}`),
+		body(`{"ok":true,"result":[{"update_id":5,"message":{"message_id":2,"from":{"id":42},"chat":{"id":7,"type":"private"},"text":"/start"}}]}`),
 		body(`{"ok":true,"result":[]}`),
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -185,7 +201,7 @@ func TestBind記下ChatID與UserID(t *testing.T) {
 	if s.Telegram.ChatID != 7 || s.Telegram.UserID != 42 || s.Telegram.Token != tok {
 		t.Fatalf("secrets=%+v", s.Telegram)
 	}
-	if got := r.tg.texts(); len(got) != 1 || !strings.Contains(got[0], "已綁定") {
+	if got := r.tg.texts(); len(got) != 1 || !strings.Contains(got[0], "已綁定") || r.tg.sent[0].ChatID != 7 {
 		t.Fatalf("sent=%v", got)
 	}
 	r.tg.mu.Lock()
@@ -505,5 +521,106 @@ func TestRun網路錯誤退避與RetryAfter(t *testing.T) {
 func TestBackoff上限60秒(t *testing.T) {
 	if backoff(0) != 2*time.Second || backoff(3) != 16*time.Second || backoff(10) != 60*time.Second || backoff(100) != 60*time.Second {
 		t.Fatal(backoff(0), backoff(3), backoff(10))
+	}
+}
+
+func TestPush失敗退避與RetryAfter(t *testing.T) {
+	r := newRig(t, true)
+	ctx := context.Background()
+	saveTask(t, r.dir, "T0011", board.NeedsBoss)
+	var warns []string
+	r.bot.Warn = func(s string) { warns = append(warns, s) }
+	mode := 500
+	r.tg.sendFail = func(w http.ResponseWriter) bool {
+		switch mode {
+		case 500:
+			w.WriteHeader(500)
+			w.Write([]byte(`{"ok":false}`))
+			return true
+		case 429:
+			w.WriteHeader(429)
+			w.Write([]byte(`{"ok":false,"parameters":{"retry_after":30}}`))
+			return true
+		}
+		return false
+	}
+	t0 := r.now
+	st := &pushState{}
+	at := func(sec int) int {
+		r.setNow(t0.Add(time.Duration(sec) * time.Second))
+		if err := r.bot.pushStep(ctx, st); err != nil {
+			t.Fatal(err)
+		}
+		r.tg.mu.Lock()
+		defer r.tg.mu.Unlock()
+		return r.tg.attempts
+	}
+	steps := []struct{ sec, want int }{
+		{0, 1}, {1, 1}, {2, 2}, {5, 2}, {6, 3}, {13, 3},
+	}
+	for _, s := range steps {
+		if got := at(s.sec); got != s.want {
+			t.Fatalf("第 %d 秒：嘗試 %d 次，要 %d 次", s.sec, got, s.want)
+		}
+	}
+	mode = 429
+	if got := at(14); got != 4 {
+		t.Fatalf("第 14 秒要再試一次：%d", got)
+	}
+	mode = 0
+	if got := at(43); got != 4 {
+		t.Fatalf("RetryAfter 30 秒內不能再試：%d", got)
+	}
+	if got := at(44); got != 5 || len(r.tg.texts()) != 1 {
+		t.Fatalf("到時間要再試並成功：%d %v", got, r.tg.texts())
+	}
+	failWarns := 0
+	for _, w := range warns {
+		if strings.Contains(w, "推送失敗") {
+			failWarns++
+		}
+	}
+	if failWarns != 1 {
+		t.Fatalf("連續失敗只警告一次：%v", warns)
+	}
+	// 成功後重置，下一次失敗又從 2 秒開始
+	mode = 500
+	saveTask(t, r.dir, "T0012", board.NeedsBoss)
+	if got := at(45); got != 6 {
+		t.Fatal(got)
+	}
+	if got := at(47); got != 7 {
+		t.Fatalf("成功後退避要重置：%d", got)
+	}
+}
+
+func TestRun結束前確認已處理的訊息(t *testing.T) {
+	r := newRig(t, true)
+	r.bot.Every = time.Hour
+	r.tg.script = []func(http.ResponseWriter){
+		body(`{"ok":true,"result":[{"update_id":9,"message":{"message_id":1,"from":{"id":42},"chat":{"id":7},"text":"hi"}}]}`),
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- r.bot.Run(ctx) }()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		r.got.mu.Lock()
+		n := len(r.got.chat)
+		r.got.mu.Unlock()
+		if n == 1 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	r.tg.mu.Lock()
+	defer r.tg.mu.Unlock()
+	n := len(r.tg.offsets)
+	if r.tg.offsets[n-1] != 10 || r.tg.timeouts[n-1] != 0 {
+		t.Fatalf("結束時要用 offset 10、timeout 0 確認：offsets=%v timeouts=%v", r.tg.offsets, r.tg.timeouts)
 	}
 }

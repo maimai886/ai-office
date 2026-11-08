@@ -276,9 +276,10 @@ office schedule remove S001
 1. 在 Telegram 搜尋 `@BotFather`，傳 `/newbot`。
 2. 依指示取名字，帳號名稱要以 `bot` 結尾，例如 `my_office_bot`。
 3. BotFather 會給一串 token，長得像 `123456789:ABC-DEF...`，複製下來。
-4. 電腦上執行 `office telegram setup`，貼上 token。
-5. 畫面出現「請用手機傳 /start 給 @你的機器人」後，5 分鐘內在手機上找到它傳 `/start`。
-6. 手機收到「已綁定」就完成。之後開著 `office run`，機器人就會一起運作。
+4. 設定前先停掉 office run，在它的視窗按 Ctrl-C。
+5. 電腦上執行 `office telegram setup`，貼上 token。
+6. 畫面出現「請用手機傳 /start 給 @你的機器人」後，5 分鐘內在手機上找到它傳 `/start`。要私訊機器人，不要在群組裡傳 /start，群組裡的 /start 不會被接受。
+7. 手機收到「已綁定」就完成。之後開著 `office run`，機器人就會一起運作。
 
 token 存在公司資料夾的 `secrets.json`，只有你能讀，也會自動加進 `.gitignore`。畫面上只會顯示末 4 碼。
 
@@ -309,7 +310,7 @@ office telegram unbind    # 解除手機綁定，token 保留；重新綁定再�
 - 聊天室：預設只推系統訊息裡的完成、受阻、等老闆、失敗。`/mute` 之後聊天室都不推，但等老闆的任務仍然會推。
 - 每日日報：預設每天 09:00，內容是昨天完成的任務、正在跑的、等你決定的、今天會觸發的定時任務。改時間 `office config set telegram_daily 08:30`，不要日報就設成空字串。
 
-token 失效時機器人會停下來，聊天室會出現「Telegram token 失效，請重新設定」，請重新執行 `office telegram setup`。網路斷線會自動重試，不用處理。
+token 失效時機器人會停下來，聊天室會出現「Telegram token 失效，請重新設定」，請重新執行 `office telegram setup`。網路斷線會自動重試，間隔從 2 秒逐步拉長到最多 60 秒，不用處理。
 
 ## 14. 停止與移除
 

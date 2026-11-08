@@ -52,7 +52,7 @@ func (f *fakeTelegram) start(t *testing.T) {
 			first := f.polls == 1
 			f.mu.Unlock()
 			if first {
-				w.Write([]byte(`{"ok":true,"result":[{"update_id":1,"message":{"message_id":1,"from":{"id":42},"chat":{"id":7},"text":"/start"}}]}`))
+				w.Write([]byte(`{"ok":true,"result":[{"update_id":1,"message":{"message_id":1,"from":{"id":42},"chat":{"id":7,"type":"private"},"text":"/start"}}]}`))
 				return
 			}
 			if body["timeout"].(float64) == 0 {

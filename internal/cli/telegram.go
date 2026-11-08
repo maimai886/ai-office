@@ -125,7 +125,7 @@ func telegramSetup(c *ctx, co *company.Company, token string) error {
 	if err := secrets.Save(co.Dir, s); err != nil {
 		return err
 	}
-	c.printf("token 有效，機器人是 @%s（已存到 secrets.json）\n", me.Username)
+	c.printf("token 有效，機器人是 @%s，已存到 secrets.json\n", me.Username)
 	c.printf("請用手機傳 /start 給 @%s，%d 分鐘內有效……\n", me.Username, int(bindTimeout.Minutes()))
 	wait, cancel := context.WithTimeout(ctx, bindTimeout)
 	defer cancel()
