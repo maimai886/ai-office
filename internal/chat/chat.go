@@ -42,6 +42,37 @@ type Message struct {
 
 var mu sync.Mutex
 
+const (
+	lockName  = ".lock"
+	lockRetry = 20 * time.Millisecond
+	lockWait  = 2 * time.Second
+	lockStale = 10 * time.Second
+)
+
+// acquireFileLock 用 .lock 檔擋住其他程序同時寫入，超過 10 秒的鎖視為遺留並清掉。
+func acquireFileLock(dir string) (func(), error) {
+	path := filepath.Join(dir, lockName)
+	deadline := time.Now().Add(lockWait)
+	for {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err == nil {
+			f.Close()
+			return func() { os.Remove(path) }, nil
+		}
+		if !os.IsExist(err) {
+			return nil, err
+		}
+		if st, serr := os.Stat(path); serr == nil && time.Since(st.ModTime()) > lockStale {
+			os.Remove(path)
+			continue
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("等不到聊天室鎖: %s", path)
+		}
+		time.Sleep(lockRetry)
+	}
+}
+
 func dayFile(dir, day string) string { return filepath.Join(dir, day+".jsonl") }
 
 // idDay 把 ID 前面的 YYYYMMDD 轉成 YYYY-MM-DD，格式不對回空字串。
@@ -123,6 +154,11 @@ func Append(dir string, m Message, now time.Time) (Message, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return m, err
 	}
+	unlock, err := acquireFileLock(dir)
+	if err != nil {
+		return m, err
+	}
+	defer unlock()
 	day := now.Format(dayLayout)
 	path := dayFile(dir, day)
 	m.ID = fmt.Sprintf("%s-%04d", now.Format("20060102"), countLines(path)+1)
@@ -180,31 +216,31 @@ func Recent(dir string, n int) ([]Message, error) {
 	return all, nil
 }
 
-// After 回傳 ID 大於 afterID 的訊息，只看最新的兩個日期檔。
-// afterID 空字串代表最新那天的全部。
+// idRe 是合法訊息 ID 的格式。
+var idRe = regexp.MustCompile(`^\d{8}-\d{4,}$`)
+
+// After 回傳 ID 大於 afterID 的所有訊息，從 afterID 那天的檔案一路讀到最新，由舊到新。
+// afterID 格式不對時回傳錯誤。
+// afterID 空字串只回最新一個日期檔的全部訊息，想從現在開始看的呼叫端要先用 Recent(1) 取得游標。
 func After(dir, afterID string) ([]Message, error) {
 	ds := days(dir)
-	from := ""
-	if afterID != "" {
-		from = idDay(afterID)
-	}
-	var use []string
-	for _, d := range ds {
-		if from == "" || d >= from {
-			use = append(use, d)
-		}
-	}
-	keep := 2
-	if afterID == "" {
-		keep = 1
-	}
-	if len(use) > keep {
-		use = use[len(use)-keep:]
-	}
 	out := []Message{}
-	for _, d := range use {
+	if afterID == "" {
+		if len(ds) > 0 {
+			out = append(out, readDay(dir, ds[len(ds)-1])...)
+		}
+		return out, nil
+	}
+	from := idDay(afterID)
+	if !idRe.MatchString(afterID) || from == "" {
+		return nil, fmt.Errorf("afterID 格式不對: %q", afterID)
+	}
+	for _, d := range ds {
+		if d < from {
+			continue
+		}
 		for _, m := range readDay(dir, d) {
-			if afterID == "" || m.ID > afterID {
+			if m.ID > afterID {
 				out = append(out, m)
 			}
 		}
@@ -277,7 +313,7 @@ func Mentions(text string, known []string) []string {
 	return out
 }
 
-// Prune 刪掉早於 now 減 days 天的日期檔。
+// Prune 刪掉早於 now 減 keepDays 天的日期檔。
 func Prune(dir string, keepDays int, now time.Time) error {
 	cutoff := now.AddDate(0, 0, -keepDays).Format(dayLayout)
 	for _, d := range days(dir) {

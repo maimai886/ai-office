@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 )
@@ -133,5 +134,72 @@ func TestPrune(t *testing.T) {
 	}
 	if _, err := os.Stat(keep); err != nil {
 		t.Fatalf("昨天的檔應保留")
+	}
+}
+
+func TestAfterNoCapAcrossDays(t *testing.T) {
+	dir := t.TempDir()
+	last := mustAppend(t, dir, Message{From: "a", Text: "seen"}, t0.AddDate(0, 0, -3))
+	mustAppend(t, dir, Message{From: "a", Text: "d3"}, t0.AddDate(0, 0, -3))
+	mustAppend(t, dir, Message{From: "a", Text: "d2"}, t0.AddDate(0, 0, -2))
+	mustAppend(t, dir, Message{From: "a", Text: "d1"}, t0.AddDate(0, 0, -1))
+	mustAppend(t, dir, Message{From: "a", Text: "d0"}, t0)
+	got, err := After(dir, last.ID)
+	if err != nil || len(got) != 4 {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	for i, w := range []string{"d3", "d2", "d1", "d0"} {
+		if got[i].Text != w {
+			t.Fatalf("順序錯: %+v", got)
+		}
+	}
+}
+
+func TestAfterMalformed(t *testing.T) {
+	if _, err := After(t.TempDir(), "亂寫"); err == nil {
+		t.Fatal("格式不對應回錯誤")
+	}
+}
+
+func TestConcurrentAppendUniqueIDs(t *testing.T) {
+	dir := t.TempDir()
+	var wg sync.WaitGroup
+	for g := 0; g < 2; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 50; i++ {
+				if _, err := Append(dir, Message{From: "a", Text: "x"}, t0); err != nil {
+					t.Error(err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	got, _ := Recent(dir, 1000)
+	seen := map[string]bool{}
+	for _, m := range got {
+		seen[m.ID] = true
+	}
+	if len(got) != 100 || len(seen) != 100 {
+		t.Fatalf("應有 100 則不重複: %d %d", len(got), len(seen))
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".lock")); !os.IsNotExist(err) {
+		t.Fatal("寫完應移除 .lock")
+	}
+}
+
+func TestStaleLockDoesNotBlock(t *testing.T) {
+	dir := t.TempDir()
+	lock := filepath.Join(dir, ".lock")
+	os.WriteFile(lock, nil, 0o644)
+	old := time.Now().Add(-time.Minute)
+	os.Chtimes(lock, old, old)
+	start := time.Now()
+	if _, err := Append(dir, Message{From: "a", Text: "x"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) > time.Second {
+		t.Fatal("遺留的鎖不該卡住寫入")
 	}
 }
