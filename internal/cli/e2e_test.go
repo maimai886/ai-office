@@ -11,12 +11,13 @@ import (
 	"github.com/maimai886/ai-office/internal/board"
 	"github.com/maimai886/ai-office/internal/company"
 	"github.com/maimai886/ai-office/internal/config"
+	"github.com/maimai886/ai-office/internal/testutil"
 )
 
 // 從建公司到成員自動接力完成，全程用假成員，不花 AI 用量。
 func TestEndToEnd(t *testing.T) {
 	dir := newCompany(t)
-	script, _ := filepath.Abs("../../testdata/fake-engine.sh")
+	script := testutil.FakeEngine(t)
 	co, _ := company.Open(dir)
 	co.Cfg.Engines["fake"] = config.Engine{Edit: []string{script}, Readonly: []string{script}, PromptVia: "stdin"}
 	co.Cfg.DefaultEngine = "fake"

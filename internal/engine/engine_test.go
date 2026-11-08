@@ -11,6 +11,7 @@ import (
 	"github.com/maimai886/ai-office/internal/board"
 	"github.com/maimai886/ai-office/internal/config"
 	"github.com/maimai886/ai-office/internal/roster"
+	"github.com/maimai886/ai-office/internal/testutil"
 )
 
 func TestBuildPrompt(t *testing.T) {
@@ -30,10 +31,14 @@ func TestBuildPrompt(t *testing.T) {
 }
 
 func TestRunStdinAndArg(t *testing.T) {
+	fake := t.TempDir()
+	t.Setenv("FAKE_DIR", fake)
+	os.WriteFile(filepath.Join(fake, "echo"), nil, 0o644)
+	bin := testutil.FakeEngine(t)
 	dir := t.TempDir()
 	log := filepath.Join(dir, "run.log")
-	e := config.Engine{Edit: []string{"/bin/sh", "-c", "cat; pwd"}, PromptVia: "stdin"}
-	out, err := Run(context.Background(), e, false, "你好", dir, log)
+	e := config.Engine{Edit: []string{bin}, PromptVia: "stdin"}
+	out, err := Run(context.Background(), e, false, "# 聊天 20261108-0001\n你好", dir, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,22 +48,29 @@ func TestRunStdinAndArg(t *testing.T) {
 	if data, _ := os.ReadFile(log); !strings.Contains(string(data), "你好") {
 		t.Fatal("輸出應該寫進 log")
 	}
-	e2 := config.Engine{Readonly: []string{"/bin/echo", "說：{prompt}"}, PromptVia: "arg"}
+	e2 := config.Engine{Readonly: []string{bin, "說：{prompt}"}, PromptVia: "arg"}
 	out, err = Run(context.Background(), e2, true, "嗨", dir, log)
-	if err != nil || strings.TrimSpace(out) != "說：嗨" {
+	if err != nil || !strings.Contains(out, "提示：說：嗨\n") {
 		t.Fatalf("%q %v", out, err)
+	}
+	calls, _ := os.ReadFile(filepath.Join(fake, "calls.log"))
+	if !strings.Contains(string(calls), `"prompt":"說：嗨"`) {
+		t.Fatalf("假引擎沒收到參數 prompt: %s", calls)
 	}
 }
 
 func TestRunTimeoutKillsGroup(t *testing.T) {
+	fake := t.TempDir()
+	t.Setenv("FAKE_DIR", fake)
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "child-alive")
-	e := config.Engine{Edit: []string{"/bin/sh", "-c", "(sleep 2; touch " + marker + ") & sleep 5"}, PromptVia: "stdin"}
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	os.WriteFile(filepath.Join(fake, "20261108-0001.spawn"), []byte(marker), 0o644)
+	e := config.Engine{Edit: []string{testutil.FakeEngine(t)}, PromptVia: "stdin"}
+	ctx, cancel := context.WithTimeout(context.Background(), 800*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	_, err := Run(ctx, e, false, "", dir, filepath.Join(dir, "log"))
-	if err == nil || time.Since(start) > 2*time.Second {
+	_, err := Run(ctx, e, false, "# 聊天 20261108-0001", dir, filepath.Join(dir, "log"))
+	if err == nil || time.Since(start) > 3*time.Second {
 		t.Fatalf("應該很快因為逾時結束: %v %v", err, time.Since(start))
 	}
 	time.Sleep(2500 * time.Millisecond)
@@ -68,7 +80,7 @@ func TestRunTimeoutKillsGroup(t *testing.T) {
 }
 
 func TestAvailable(t *testing.T) {
-	if !Available(config.Engine{Edit: []string{"sh"}}) || Available(config.Engine{Edit: []string{"no-such-ai-tool-xyz"}}) {
+	if !Available(config.Engine{Edit: []string{testutil.FakeEngine(t)}}) || Available(config.Engine{Edit: []string{"no-such-ai-tool-xyz"}}) {
 		t.Fatal("Available 判斷錯")
 	}
 }

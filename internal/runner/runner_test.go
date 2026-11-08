@@ -13,6 +13,7 @@ import (
 	"github.com/maimai886/ai-office/internal/company"
 	"github.com/maimai886/ai-office/internal/config"
 	"github.com/maimai886/ai-office/internal/roster"
+	"github.com/maimai886/ai-office/internal/testutil"
 )
 
 type env struct {
@@ -25,7 +26,7 @@ type env struct {
 func setup(t *testing.T) *env {
 	t.Helper()
 	dir := t.TempDir()
-	script, _ := filepath.Abs("../../testdata/fake-engine.sh")
+	script := testutil.FakeEngine(t)
 	cfg := config.Default("測試公司")
 	cfg.Engines = map[string]config.Engine{"fake": {Edit: []string{script}, Readonly: []string{script}, PromptVia: "stdin"}}
 	cfg.DefaultEngine = "fake"
