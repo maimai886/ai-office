@@ -1,6 +1,7 @@
 package journal
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -129,5 +130,41 @@ func TestPrune(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(runs, "notes")); err != nil {
 		t.Fatal("非日期資料夾不能刪")
+	}
+}
+
+func TestManyChangedStillListed(t *testing.T) {
+	runs := t.TempDir()
+	p := begin(t, runs, "T1", "engineer", "work", t0)
+	var many []string
+	for i := 0; i < 500; i++ {
+		many = append(many, fmt.Sprintf("src/很長的資料夾名稱/子資料夾/檔案%04d.go", i))
+	}
+	if err := Finish(p, t0.Add(time.Minute), "done", many); err != nil {
+		t.Fatal(err)
+	}
+	es, _ := List(runs, time.Time{}, time.Time{}, nil)
+	if len(es) != 1 || len(es[0].Changed) != 51 || es[0].Changed[50] != "…共 500 個" || es[0].Result != "done" {
+		t.Fatalf("檔頭超過上限也要列得出來: %+v", es)
+	}
+	data, _ := os.ReadFile(p)
+	if !strings.Contains(string(data), "引擎輸出一行\r\n第二行\n") {
+		t.Fatal("內文被改壞")
+	}
+	left, _ := filepath.Glob(filepath.Join(filepath.Dir(p), ".finish-*"))
+	if len(left) != 0 {
+		t.Fatalf("暫存檔沒清掉: %v", left)
+	}
+}
+
+func TestLargeHeaderRead(t *testing.T) {
+	runs := t.TempDir()
+	p := filepath.Join(runs, "2026-11-08", "T1-a-1.md")
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	big := strings.Repeat("x", 40*1024)
+	os.WriteFile(p, []byte("---\ntask: T1\nrole: a\nstart: 2026-11-08 09:00:00\nchanged: "+big+"\n---\n\n## 交代\n"), 0o644)
+	es, _ := List(runs, time.Time{}, time.Time{}, nil)
+	if len(es) != 1 || es[0].Task != "T1" {
+		t.Fatalf("40KB 檔頭要讀得到: %+v", es)
 	}
 }

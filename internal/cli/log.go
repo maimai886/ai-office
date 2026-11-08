@@ -113,7 +113,7 @@ func logLine(e journal.Entry, titles map[string]string, withDate bool) string {
 	case board.KindChatReply:
 		kind = "［聊天回覆］"
 	}
-	return fmt.Sprintf("%s%s %s %s%s（%s）%s%s  → %s", prefix, span, e.Task, kind, or(titles[e.Role], e.Role), e.Engine, result, tail, filepath.Base(e.Path))
+	return fmt.Sprintf("%s%s %s %s%s（%s）%s%s  → %s", prefix, span, e.Task, kind, or(titles[e.Role], e.Role), e.Engine, result, tail, filepath.Base(filepath.Dir(e.Path))+"/"+filepath.Base(e.Path))
 }
 
 type logRow struct {
@@ -164,16 +164,29 @@ func printFullLog(c *ctx, co *company.Company, name string) error {
 	}
 	var target string
 	if !strings.ContainsAny(name, `/\`) {
+		var found []string
 		for _, n := range []string{name, name + ".md"} {
 			filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-				if err == nil && target == "" && !d.IsDir() && d.Name() == n {
-					target = p
+				if err == nil && !d.IsDir() && d.Name() == n {
+					found = append(found, p)
 				}
 				return nil
 			})
-			if target != "" {
+			if len(found) > 0 {
 				break
 			}
+		}
+		// 每天編號重新算，同名檔取最新的一天，其他天提示完整寫法
+		sort.Strings(found)
+		if len(found) > 0 {
+			target = found[len(found)-1]
+		}
+		if len(found) > 1 {
+			var others []string
+			for _, p := range found[:len(found)-1] {
+				others = append(others, filepath.Base(filepath.Dir(p))+"/"+filepath.Base(p))
+			}
+			fmt.Fprintf(c.err, "另外 %d 天也有同名檔，印的是最新的；要看其他天請寫 %s\n", len(others), strings.Join(others, "、"))
 		}
 	} else {
 		cands := []string{name}

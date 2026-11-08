@@ -38,11 +38,22 @@ func oneLine(s string) string {
 	return strings.TrimSpace(strings.NewReplacer("\r", " ", "\n", " ").Replace(s))
 }
 
+// maxChanged 是檔頭最多記幾個檔名，超過的合成最後一項。
+const maxChanged = 50
+
+func capChanged(list []string) []string {
+	if len(list) <= maxChanged {
+		return list
+	}
+	out := append([]string(nil), list[:maxChanged]...)
+	return append(out, fmt.Sprintf("…共 %d 個", len(list)))
+}
+
 func (e Entry) meta() map[string]string {
 	return map[string]string{
 		"task": oneLine(e.Task), "project": oneLine(e.Project), "role": oneLine(e.Role), "engine": oneLine(e.Engine),
 		"session": oneLine(e.Session), "kind": oneLine(e.Kind), "start": e.Start, "end": e.End,
-		"result": oneLine(e.Result), "changed": oneLine(strings.Join(e.Changed, ", ")),
+		"result": oneLine(e.Result), "changed": oneLine(strings.Join(capChanged(e.Changed), ", ")),
 	}
 }
 
@@ -123,7 +134,28 @@ func Finish(path string, end time.Time, result string, changed []string) error {
 	var b strings.Builder
 	b.WriteString(strings.TrimSuffix(front.Render(headerKeys, e.meta(), ""), "\n"))
 	b.WriteString(rest)
-	return os.WriteFile(path, []byte(b.String()), 0o644)
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".finish-*.tmp")
+	if err != nil {
+		return err
+	}
+	_, werr := tmp.WriteString(b.String())
+	cerr := tmp.Close()
+	if werr != nil || cerr != nil {
+		os.Remove(tmp.Name())
+		if werr != nil {
+			return werr
+		}
+		return cerr
+	}
+	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	return nil
 }
 
 func entryFrom(header string) Entry {
@@ -142,11 +174,21 @@ func readEntry(path string) (Entry, bool) {
 		return Entry{}, false
 	}
 	defer f.Close()
-	buf := make([]byte, 16*1024)
-	n, _ := io.ReadFull(f, buf)
-	header, _, ok := splitHeader(string(buf[:n]))
-	if !ok {
-		return Entry{}, false
+	// 檔頭讀到結尾的 --- 為止，最多讀 256KB。
+	const maxHeader = 256 * 1024
+	var buf []byte
+	chunk := make([]byte, 16*1024)
+	var header string
+	for {
+		n, err := f.Read(chunk)
+		buf = append(buf, chunk[:n]...)
+		if h, _, ok := splitHeader(string(buf)); ok {
+			header = h
+			break
+		}
+		if err != nil || len(buf) >= maxHeader {
+			return Entry{}, false
+		}
 	}
 	e := entryFrom(header)
 	e.Path = path

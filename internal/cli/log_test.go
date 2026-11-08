@@ -136,3 +136,30 @@ func mustOpen(t *testing.T, dir string) *company.Company {
 	}
 	return co
 }
+
+func TestLogFullSameNameManyDays(t *testing.T) {
+	dir := newCompany(t)
+	now := time.Now()
+	seedRun(t, dir, "T0012", "engineer", "work", "done", now.AddDate(0, 0, -1))
+	// 另一天同名檔的輸出不同，用來分辨印的是哪一份
+	old := seedRun(t, dir, "T0012", "engineer", "work", "done", now)
+	older := filepath.Join(filepath.Dir(filepath.Dir(old)), now.AddDate(0, 0, -1).Format("2006-01-02"), "T0012-engineer-1.md")
+	data, _ := os.ReadFile(older)
+	os.WriteFile(older, []byte(strings.Replace(string(data), "輸出 T0012", "舊的一份", 1)), 0o644)
+
+	l, _, _ := run(t, "", "log", "engineer")
+	if !strings.Contains(l, now.Format("2006-01-02")+"/T0012-engineer-1.md") {
+		t.Fatalf("行尾要有日期開頭的路徑: %s", l)
+	}
+	out, errs, code := run(t, "", "log", "--full", "T0012-engineer-1.md")
+	if code != 0 || strings.Contains(out, "舊的一份") || !strings.Contains(out, "輸出 T0012") {
+		t.Fatalf("同名要印最新: %s", out)
+	}
+	if !strings.Contains(errs, now.AddDate(0, 0, -1).Format("2006-01-02")+"/T0012-engineer-1.md") {
+		t.Fatalf("要提示其他天: %q", errs)
+	}
+	out, _, code = run(t, "", "log", "--full", now.AddDate(0, 0, -1).Format("2006-01-02")+"/T0012-engineer-1.md")
+	if code != 0 || !strings.Contains(out, "舊的一份") {
+		t.Fatalf("日期前綴要印那天的: %s", out)
+	}
+}
