@@ -88,7 +88,7 @@ type Config struct {
 // DefaultEngines 是各家 AI 工具的預設呼叫方式；使用者可以在 office.json 改。
 func DefaultEngines() map[string]Engine { return defaultEngines(runtime.GOOS) }
 
-// defaultEngines 依作業系統給預設值。Windows 的命令列長度有限，gemini 改用標準輸入傳 prompt。
+// defaultEngines 依作業系統給預設值。Windows 的命令列長度有限又會經過 cmd.exe，gemini 和 cursor 改用標準輸入傳 prompt。
 func defaultEngines(goos string) map[string]Engine {
 	m := map[string]Engine{
 		"claude": {
@@ -118,6 +118,12 @@ func defaultEngines(goos string) map[string]Engine {
 		m["gemini"] = Engine{
 			Edit:      []string{"gemini", "--approval-mode", "auto_edit"},
 			Readonly:  []string{"gemini", "--approval-mode", "plan"},
+			PromptVia: "stdin",
+		}
+		// npm 裝的 cursor-agent 是 .cmd，prompt 放命令列會經過 cmd.exe 解讀，改用標準輸入
+		m["cursor"] = Engine{
+			Edit:      []string{"cursor-agent", "-p", "--force", "--output-format", "text"},
+			Readonly:  []string{"cursor-agent", "-p", "--output-format", "text"},
 			PromptVia: "stdin",
 		}
 	}

@@ -84,8 +84,12 @@ func TestDefaultEnginesWindowsStdin(t *testing.T) {
 	if g.PromptVia != "stdin" || strings.Contains(strings.Join(g.Edit, " "), "{prompt}") || g.Readonly[2] != "plan" {
 		t.Fatalf("Windows 的 gemini 應該用 stdin: %+v", g)
 	}
-	if defaultEngines("windows")["cursor"].PromptVia != "arg" || defaultEngines("linux")["gemini"].PromptVia != "arg" {
-		t.Fatal("cursor 與非 Windows 的 gemini 維持 arg")
+	c := defaultEngines("windows")["cursor"]
+	if c.PromptVia != "stdin" || strings.Contains(strings.Join(append(c.Edit, c.Readonly...), " "), "{prompt}") || c.Edit[0] != "cursor-agent" {
+		t.Fatalf("Windows 的 cursor 也要用 stdin，避免 prompt 經過 cmd.exe: %+v", c)
+	}
+	if defaultEngines("linux")["cursor"].PromptVia != "arg" || defaultEngines("linux")["gemini"].PromptVia != "arg" {
+		t.Fatal("非 Windows 的 cursor 與 gemini 維持 arg")
 	}
 	if runtime.GOOS == "windows" && DefaultEngines()["gemini"].PromptVia != "stdin" {
 		t.Fatal("DefaultEngines 在 Windows 要用 stdin")

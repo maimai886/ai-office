@@ -132,3 +132,26 @@ func TestRunExtraArgs(t *testing.T) {
 		t.Fatalf("附加參數沒帶上: %s", calls)
 	}
 }
+
+func TestBatchArgvBlocked(t *testing.T) {
+	cases := []struct {
+		goos, path string
+		blocked    bool
+	}{
+		{"windows", `C:\Users\me\AppData\Roaming\npm\cursor-agent.cmd`, true},
+		{"windows", `C:\tools\gemini.BAT`, true},
+		{"windows", `C:\tools\Gemini.Cmd`, true},
+		{"windows", `C:\tools\claude.exe`, false},
+		{"linux", "/usr/local/bin/x.cmd", false},
+		{"darwin", "/opt/x.bat", false},
+	}
+	for _, c := range cases {
+		err := batchArgvBlocked(c.goos, c.path)
+		if (err != nil) != c.blocked {
+			t.Errorf("%s %s: err=%v", c.goos, c.path, err)
+		}
+		if err != nil && !strings.Contains(err.Error(), "標準輸入") {
+			t.Errorf("錯誤訊息要說怎麼改: %v", err)
+		}
+	}
+}

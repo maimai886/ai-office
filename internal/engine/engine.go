@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -30,6 +32,13 @@ func Run(ctx context.Context, e config.Engine, readonly bool, prompt, dir string
 		if strings.Contains(a, "{prompt}") {
 			args[i] = strings.ReplaceAll(a, "{prompt}", prompt)
 			viaArg = true
+		}
+	}
+	if viaArg && runtime.GOOS == "windows" {
+		if resolved, err := exec.LookPath(args[0]); err == nil {
+			if err := batchArgvBlocked(runtime.GOOS, resolved); err != nil {
+				return "", err
+			}
 		}
 	}
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
@@ -56,6 +65,20 @@ func Run(ctx context.Context, e config.Engine, readonly bool, prompt, dir string
 		return buf.String(), ctx.Err()
 	}
 	return buf.String(), err
+}
+
+// batchArgvBlocked 判斷 prompt 能不能放命令列傳給這個執行檔。
+// Windows 上 .cmd、.bat 會交給 cmd.exe 解讀命令列，聊天或 Telegram 的文字可能被當成指令執行，
+// 也繞過唯讀，所以一律拒絕。resolved 是 exec.LookPath 找到的完整路徑。
+func batchArgvBlocked(goos, resolved string) error {
+	if goos != "windows" {
+		return nil
+	}
+	ext := strings.ToLower(filepath.Ext(resolved))
+	if ext != ".cmd" && ext != ".bat" {
+		return nil
+	}
+	return fmt.Errorf("%s 是批次檔，在 Windows 用命令列傳 prompt 會被 cmd.exe 當成指令解讀，已拒絕執行。請把這個 AI 的設定改成用標準輸入傳 prompt（prompt_via: stdin，指令裡拿掉 {prompt}）", filepath.Base(resolved))
 }
 
 // Available 檢查這個 AI 工具有沒有裝。

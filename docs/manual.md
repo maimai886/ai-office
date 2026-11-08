@@ -383,6 +383,7 @@ office service uninstall   停止並移除
 |---|---|
 | 任務一直是「待派」 | 跑 `office doctor`；確認 `office run` 開著、專案沒有別的任務在跑、沒超過同時上限 |
 | 員工說沒權限 | 該引擎的指令權限不夠，改 `office.json` 的 `engines` |
+| Windows 上任務被擋，說「是批次檔」 | 這個 AI 是 `.cmd` 或 `.bat`，prompt 放命令列會被 cmd.exe 當成指令，所以拒絕執行。改 `office.json` 的 `engines`：指令裡拿掉 `{prompt}`，`prompt_via` 改成 `stdin`。新建的公司 Windows 上 gemini 和 cursor 預設就是這樣 |
 | 想讓某個任務用別家 AI | `office task add --engine codex`，或任務檔 `engine:` 填 `codex` |
 | CEO 一直問要不要加人 | `office config set hiring auto` |
 | 用量花太快 | `office config set max_parallel 1`，或請 CEO 排比較短的交接順序 |
