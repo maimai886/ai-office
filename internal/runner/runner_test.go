@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maimai886/ai-office/internal/board"
+	"github.com/maimai886/ai-office/internal/chat"
 	"github.com/maimai886/ai-office/internal/company"
 	"github.com/maimai886/ai-office/internal/config"
 	"github.com/maimai886/ai-office/internal/roster"
@@ -333,5 +335,165 @@ func TestRecruiterResearch(t *testing.T) {
 	tasks = e.settle(t)
 	if tasks[2].Status != board.Blocked {
 		t.Fatalf("缺少角色檔應受阻: %s", status(tasks))
+	}
+}
+
+// allChat 讀出聊天室全部訊息。
+func (e *env) allChat(t *testing.T) []chat.Message {
+	t.Helper()
+	msgs, err := chat.Recent(e.c.Chat(), 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return msgs
+}
+
+type fakeCall struct {
+	Key    string   `json:"key"`
+	N      int      `json:"n"`
+	Args   []string `json:"args"`
+	Prompt string   `json:"prompt"`
+}
+
+func (e *env) calls(t *testing.T, key string) []fakeCall {
+	t.Helper()
+	data, _ := os.ReadFile(filepath.Join(e.fake, "calls.log"))
+	var out []fakeCall
+	for _, line := range strings.Split(string(data), "\n") {
+		var c fakeCall
+		if json.Unmarshal([]byte(line), &c) == nil && c.Key == key {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (e *env) tick(t *testing.T) []*board.Task {
+	t.Helper()
+	e.r.Tick(context.Background())
+	e.r.Wait()
+	tasks, _ := board.LoadAll(e.c.Board())
+	return tasks
+}
+
+func argValue(args []string, flag string) string {
+	for i, a := range args {
+		if a == flag && i+1 < len(args) {
+			return args[i+1]
+		}
+	}
+	return ""
+}
+
+func asking(to, q string) string {
+	return "===OFFICE-REPORT===\nresult: asking\nsummary: 要問人\n===ASK===\nto: " + to + "\n" + q + "\n===END===\n"
+}
+
+func TestAskAnswerResume(t *testing.T) {
+	e := setup(t)
+	roster.Hire(e.c.Dir, "designer")
+	fake := e.c.Cfg.Engines["fake"]
+	fake.SessionArgs = []string{"--session-id", "{session}"}
+	fake.ResumeArgs = []string{"--resume", "{session}"}
+	e.c.Cfg.Engines["fake"] = fake
+	e.c.SaveConfig()
+	e.add(t, &board.Task{Title: "登入頁", Project: "shop", Role: "engineer", Brief: "做登入頁的完整交代"})
+	e.script("T0001.1", asking("designer", "按鈕要什麼顏色？"))
+	e.script("T0002", done("用品牌藍"))
+	e.script("T0001.2", "接續了但忘記回報\n")
+	e.script("T0001.3", done("做完了"))
+
+	// 1. 發問：等回答、開問題任務、聊天室有 ask
+	tasks := e.tick(t)
+	if len(tasks) != 2 || tasks[0].Status != board.Waiting || tasks[1].Kind != board.KindQuestion || tasks[1].Role != "designer" {
+		t.Fatalf("應該等回答並開問題任務: %s", status(tasks))
+	}
+	if tasks[0].Asks != 1 || tasks[0].AskTo != "designer" || len(tasks[0].After) != 1 || tasks[0].After[0] != "T0002" {
+		t.Fatalf("原任務欄位不對: %+v", tasks[0])
+	}
+	var askMsg chat.Message
+	for _, m := range e.allChat(t) {
+		if m.Kind == chat.KindAsk {
+			askMsg = m
+		}
+	}
+	if askMsg.ID == "" || askMsg.From != "engineer" || !strings.Contains(askMsg.Text, "@designer 按鈕要什麼顏色？") || askMsg.Task != "T0001" {
+		t.Fatalf("聊天室應該有 ask 訊息: %+v", e.allChat(t))
+	}
+	first := e.calls(t, "T0001")
+	session := argValue(first[0].Args, "--session-id")
+	if len(session) != 36 {
+		t.Fatalf("第一次要帶 --session-id 新編號: %v", first[0].Args)
+	}
+
+	// 2. 回答：回到待派、討論區有答案、聊天室有 answer
+	tasks = e.tick(t)
+	if tasks[1].Status != board.Done || tasks[0].Status != board.Todo {
+		t.Fatalf("回答後原任務應回待派: %s", status(tasks))
+	}
+	if !strings.Contains(tasks[0].Discussion, "designer 回答：用品牌藍") {
+		t.Fatalf("討論區要有答案: %q", tasks[0].Discussion)
+	}
+	var ans chat.Message
+	for _, m := range e.allChat(t) {
+		if m.Kind == chat.KindAnswer {
+			ans = m
+		}
+	}
+	if ans.From != "designer" || ans.ReplyTo != askMsg.ID || !strings.Contains(ans.Text, "用品牌藍") {
+		t.Fatalf("聊天室 answer 不對: %+v", ans)
+	}
+	if q := e.calls(t, "T0002"); len(q) != 1 || !strings.Contains(q[0].Prompt, "同事 engineer 在做 登入頁 時問你") {
+		t.Fatalf("問題任務的提示不對: %+v", q)
+	}
+
+	// 3. 接續：帶 --resume 同一個 session，只送答案
+	tasks = e.tick(t)
+	second := e.calls(t, "T0001")[1]
+	if argValue(second.Args, "--resume") != session {
+		t.Fatalf("第二次要接續第一次的對話: %v（session %s）", second.Args, session)
+	}
+	if !strings.Contains(second.Prompt, "用品牌藍") || strings.Contains(second.Prompt, "做登入頁的完整交代") {
+		t.Fatalf("接續提示只送答案: %s", second.Prompt)
+	}
+
+	// 4. 接續失敗：回待派、清 Session，第三次用新對話
+	if tasks[0].Status != board.Todo || tasks[0].Session != "" || !strings.Contains(tasks[0].Discussion, "接續失敗，重新開始") {
+		t.Fatalf("接續失敗應回待派並清 session: %+v", tasks[0])
+	}
+	tasks = e.tick(t)
+	third := e.calls(t, "T0001")[2]
+	if argValue(third.Args, "--session-id") == "" || argValue(third.Args, "--resume") != "" {
+		t.Fatalf("第三次應該開新對話: %v", third.Args)
+	}
+	if !strings.Contains(third.Prompt, "做登入頁的完整交代") || tasks[0].Status != board.Done {
+		t.Fatalf("第三次要送完整交代並完成: %s", status(tasks))
+	}
+}
+
+func TestAskMaxNeedsBoss(t *testing.T) {
+	e := setup(t)
+	roster.Hire(e.c.Dir, "designer")
+	e.add(t, &board.Task{Title: "登入頁", Project: "shop", Role: "engineer", Asks: 3})
+	e.script("T0001", asking("designer", "還有一題"))
+	tasks := e.tick(t)
+	if len(tasks) != 1 || tasks[0].Status != board.NeedsBoss {
+		t.Fatalf("問超過上限要待決策: %s", status(tasks))
+	}
+}
+
+func TestSystemMessages(t *testing.T) {
+	e := setup(t)
+	e.script("T0001", done("好了"))
+	e.add(t, &board.Task{Title: "寫首頁", Project: "shop", Role: "engineer"})
+	e.settle(t)
+	var sys []string
+	for _, m := range e.allChat(t) {
+		if m.From == "system" && m.Kind == chat.KindSystem {
+			sys = append(sys, m.Text)
+		}
+	}
+	if len(sys) != 2 || !strings.Contains(sys[0], "開始") || !strings.Contains(sys[0], "寫首頁") || !strings.Contains(sys[1], "完成") {
+		t.Fatalf("聊天室應該有開始與完成兩則系統訊息: %q", sys)
 	}
 }

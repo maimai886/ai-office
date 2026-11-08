@@ -54,6 +54,7 @@ type Task struct {
 	Session    string // 對話代號，接續時使用
 	Asks       int    // 這個任務已經發問的次數
 	AskTo      string // 等哪個角色回答
+	Resume     string // 剛回答完的問題任務編號，下次開工用它接續對話
 	Created    string
 	CreatedBy  string
 	Brief      string
@@ -62,7 +63,7 @@ type Task struct {
 	Path       string
 }
 
-var keys = []string{"id", "title", "project", "role", "engine", "status", "then", "after", "parent", "chain", "round", "target", "kind", "chat_msg", "session", "asks", "ask_to", "created", "created_by"}
+var keys = []string{"id", "title", "project", "role", "engine", "status", "then", "after", "parent", "chain", "round", "target", "kind", "chat_msg", "session", "asks", "ask_to", "resume", "created", "created_by"}
 
 // Open 代表這個任務還沒結束（完成和失敗以外都算）。
 func (t *Task) Open() bool { return t.Status != Done && t.Status != Failed }
@@ -95,6 +96,7 @@ func Parse(text, path string) (*Task, error) {
 	}
 	asks, _ := strconv.Atoi(meta["asks"])
 	t.Kind, t.ChatMsg, t.Session, t.Asks, t.AskTo = meta["kind"], meta["chat_msg"], meta["session"], asks, meta["ask_to"]
+	t.Resume = meta["resume"]
 	if t.Status == "" {
 		t.Status = Todo
 	}
@@ -131,7 +133,7 @@ func (t *Task) Render() string {
 		"status": t.Status, "then": front.FormatList(t.Then), "after": front.FormatList(t.After),
 		"parent": t.Parent, "chain": t.Chain, "round": strconv.Itoa(t.Round), "target": t.Target,
 		"created": t.Created, "created_by": t.CreatedBy,
-		"kind": t.Kind, "chat_msg": t.ChatMsg, "session": t.Session, "ask_to": t.AskTo,
+		"kind": t.Kind, "chat_msg": t.ChatMsg, "session": t.Session, "ask_to": t.AskTo, "resume": t.Resume,
 	}
 	if t.Asks > 0 {
 		meta["asks"] = strconv.Itoa(t.Asks)

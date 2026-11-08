@@ -454,7 +454,7 @@ func (e Engine) CanResume() bool { return len(e.ResumeArgs) > 0 }
 - [ ] **Step 2**：失敗。
 - [ ] **Step 3**：實作。`runner.go` 若超過 600 行，把聊天派工和發問處理都放到 `chat.go`、`ask.go`。
 - [ ] **Step 4**：`go test ./...` 通過。
-- [ ] **Step 5（只在本機有 codex 時做）**：`codex exec --help` 看 resume 語法；確認後在 `DefaultEngines` 加 codex 的 `ResumeArgs`，並在 `docs/e2e.md` 記一行確認結果。沒有 codex 就跳過，在計畫勾選欄旁寫「未確認」。
+- [ ] **Step 5（只在本機有 codex 時做）**：`codex exec --help` 看 resume 語法；確認後在 `DefaultEngines` 加 codex 的 `ResumeArgs`，並在 `docs/e2e.md` 記一行確認結果。沒有 codex 就跳過，在計畫勾選欄旁寫「未確認」。（未確認：本機沒有 codex，2026-11-08）
 - [ ] **Step 6**：commit `feat: 員工可以做事中發問、在聊天室互相 @，發問後接續原本的對話`。
 
 ### Task 8: `office chat` 指令、狀態顯示、CEO 說明

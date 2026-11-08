@@ -132,3 +132,14 @@ func TestParseRenderCollabFields(t *testing.T) {
 		t.Fatal("Asks 為 0 不該寫出")
 	}
 }
+
+func TestParseRenderResume(t *testing.T) {
+	task := &Task{ID: "T0012", Title: "x", Role: "engineer", Status: Todo, Round: 1, Session: "s-1", Resume: "T0013"}
+	again, err := Parse(task.Render(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Resume != "T0013" || !strings.Contains(task.Render(), "resume: T0013") {
+		t.Fatalf("resume 往返不對: %+v", again)
+	}
+}

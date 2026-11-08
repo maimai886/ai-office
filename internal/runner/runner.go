@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maimai886/ai-office/internal/board"
+	"github.com/maimai886/ai-office/internal/chat"
 	"github.com/maimai886/ai-office/internal/company"
 	"github.com/maimai886/ai-office/internal/config"
 	"github.com/maimai886/ai-office/internal/engine"
@@ -32,6 +33,8 @@ type RunInfo struct {
 	Title    string    `json:"title"`
 	ReadOnly bool      `json:"readonly"`
 	Since    time.Time `json:"since"`
+	Kind     string    `json:"kind,omitempty"`
+	Resumed  bool      `json:"resumed,omitempty"` // 這次是接續上次的對話
 }
 
 type Runner struct {
@@ -41,17 +44,23 @@ type Runner struct {
 	Available func(config.Engine) bool
 	Now       func() time.Time
 
-	mu       sync.Mutex // 保護 running、attempts，也讓寫任務清單一次只有一個人
+	mu       sync.Mutex // 保護 running、attempts、聊天游標，也讓寫任務清單一次只有一個人
 	running  map[string]*RunInfo
 	cancels  map[string]context.CancelFunc
-	attempts map[string]int
+	attempts map[string]int // 算重試次數
+	runs     map[string]int // 紀錄檔編號，每次執行加一
 	wg       sync.WaitGroup
+
+	chatSeen   string          // 聊天室已經看過的最後一則訊息編號
+	chatLoaded bool            // chatSeen 讀過檔了沒
+	capNoted   map[string]bool // 已經說過上限的對話串，避免重複發系統訊息
 }
 
 func New(c *company.Company) *Runner {
 	return &Runner{
 		C: c, Available: engine.Available, Now: time.Now,
 		running: map[string]*RunInfo{}, cancels: map[string]context.CancelFunc{}, attempts: map[string]int{},
+		runs: map[string]int{}, capNoted: map[string]bool{},
 	}
 }
 
@@ -121,6 +130,18 @@ func (r *Runner) Tick(ctx context.Context) error {
 			priority[p.Name] = 1
 		}
 	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	// 使用者用指令取消或改掉的任務：停掉正在做的成員
+	for id, cancel := range r.cancels {
+		if t := board.Find(tasks, id); t == nil || t.Status != board.Doing {
+			cancel()
+		}
+	}
+	r.wakeWaitingLocked(tasks)
+	tasks = r.dispatchChatLocked(tasks)
+
 	var todo []*board.Task
 	for _, t := range tasks {
 		if t.Status == board.Todo {
@@ -133,15 +154,6 @@ func (r *Runner) Tick(ctx context.Context) error {
 		}
 		return todo[i].ID < todo[j].ID
 	})
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	// 使用者用指令取消或改掉的任務：停掉正在做的成員
-	for id, cancel := range r.cancels {
-		if t := board.Find(tasks, id); t == nil || t.Status != board.Doing {
-			cancel()
-		}
-	}
 	for _, t := range todo {
 		if len(r.running) >= cfg.Limits.MaxParallel {
 			break
@@ -154,7 +166,8 @@ func (r *Runner) Tick(ctx context.Context) error {
 			r.stopLocked(t, tasks, board.NeedsBoss, fmt.Sprintf("需先新增 %s，是否新增？", t.Role))
 			continue
 		}
-		if r.projectBusyLocked(t.Project, role.Mode == "readonly") {
+		// 聊天回覆不跟專案裡的任務搶位置
+		if t.Kind != board.KindChatReply && r.projectBusyLocked(t.Project, readOnly(t, role)) {
 			continue
 		}
 		dir, err := r.C.ProjectDir(t.Project)
@@ -172,9 +185,14 @@ func (r *Runner) Tick(ctx context.Context) error {
 			r.stopLocked(t, tasks, board.Blocked, fmt.Sprintf("沒安裝 %s，請安裝或改用別的 AI", name))
 			continue
 		}
-		r.startLocked(ctx, t, role, name, eng, dir)
+		r.startLocked(ctx, t, tasks, role, name, eng, dir)
 	}
 	return nil
+}
+
+// readOnly 聊天回覆和回答問題一律只讀。
+func readOnly(t *board.Task, role *roster.Role) bool {
+	return role.Mode == "readonly" || t.Kind == board.KindChatReply || t.Kind == board.KindQuestion
 }
 
 func afterDone(t *board.Task, tasks []*board.Task) bool {
@@ -192,7 +210,7 @@ func afterDone(t *board.Task, tasks []*board.Task) bool {
 func (r *Runner) projectBusyLocked(project string, readonly bool) bool {
 	parallel := r.C.Cfg.Limits.ProjectMode == config.ModeParallel
 	for _, ri := range r.running {
-		if ri.Project != project {
+		if ri.Project != project || ri.Kind == board.KindChatReply {
 			continue
 		}
 		if !parallel {
@@ -211,6 +229,10 @@ func (r *Runner) stopLocked(t *board.Task, tasks []*board.Task, status, why stri
 	r.discussLocked(t, tasks, "office", why)
 	board.Save(r.C.Board(), t)
 	r.event(t, status, why)
+	if t.Kind != board.KindChatReply {
+		first, _, _ := strings.Cut(strings.TrimSpace(why), "\n")
+		r.Say("system", fmt.Sprintf("%s 的任務「%s」%s：%s", t.Role, t.Title, board.StatusText[status], first), "", t.ID, chat.KindSystem)
+	}
 }
 
 // discussLocked 把一句話記到整個流程第一個任務的討論區。
@@ -230,32 +252,44 @@ func (r *Runner) discussLocked(t *board.Task, tasks []*board.Task, who, text str
 	}
 }
 
-func (r *Runner) startLocked(ctx context.Context, t *board.Task, role *roster.Role, engName string, eng config.Engine, dir string) {
+func (r *Runner) startLocked(ctx context.Context, t *board.Task, tasks []*board.Task, role *roster.Role, engName string, eng config.Engine, dir string) {
+	readonly := readOnly(t, role)
+	timeout := r.C.Cfg.Limits.TaskTimeoutMinutes
+	switch t.Kind {
+	case board.KindChatReply:
+		timeout = 5
+	case board.KindQuestion:
+		timeout = 10
+	}
+	limit := time.Duration(timeout) * time.Minute
+	if r.Timeout != 0 {
+		limit = r.Timeout
+	}
+	prompt, extra, resumed := r.promptLocked(t, tasks, role, eng)
+
 	t.Status = board.Doing
 	board.Save(r.C.Board(), t)
 	r.attempts[t.ID]++
-	attempt := r.attempts[t.ID]
-	r.running[t.ID] = &RunInfo{TaskID: t.ID, Project: t.Project, Role: t.Role, Engine: engName, Title: t.Title, ReadOnly: role.Mode == "readonly", Since: r.Now()}
-	timeout := r.Timeout
-	if timeout == 0 {
-		timeout = time.Duration(r.C.Cfg.Limits.TaskTimeoutMinutes) * time.Minute
-	}
-	tctx, cancel := context.WithTimeout(ctx, timeout)
+	r.runs[t.ID]++
+	run := r.runs[t.ID]
+	r.running[t.ID] = &RunInfo{TaskID: t.ID, Project: t.Project, Role: t.Role, Engine: engName, Title: t.Title, ReadOnly: readonly, Since: r.Now(), Kind: t.Kind, Resumed: resumed}
+	tctx, cancel := context.WithTimeout(ctx, limit)
 	r.cancels[t.ID] = cancel
 	r.saveRunningLocked()
 	r.event(t, "start", fmt.Sprintf("%s（%s）開始：%s", role.Title, engName, t.Title))
+	if t.Kind != board.KindChatReply {
+		r.Say("system", fmt.Sprintf("%s開始：%s", role.Title, t.Title), "", t.ID, chat.KindSystem)
+	}
 
-	related := r.relatedTasks(t)
-	prompt := engine.BuildPrompt(role, r.C.Rules(), t, related)
-	logPath := filepath.Join(r.C.Runs(), fmt.Sprintf("%s-%d.log", t.ID, attempt))
+	logPath := filepath.Join(r.C.Runs(), fmt.Sprintf("%s-%d.log", t.ID, run))
 	r.wg.Add(1)
 	go func() {
 		defer r.wg.Done()
 		defer cancel()
 		before := gitStatus(dir)
-		out, err := engine.Run(tctx, eng, role.Mode == "readonly", prompt, dir, logPath)
+		out, err := engine.Run(tctx, eng, readonly, prompt, dir, logPath, extra)
 		changed := diffStatus(before, gitStatus(dir))
-		r.finish(ctx, t.ID, role, out, err, tctx.Err(), changed, timeout)
+		r.finish(ctx, t.ID, role, out, err, tctx.Err(), changed, limit)
 	}()
 }
 
@@ -277,6 +311,10 @@ func (r *Runner) relatedTasks(t *board.Task) []*board.Task {
 func (r *Runner) finish(parent context.Context, id string, role *roster.Role, out string, runErr, ctxErr error, changed []string, timeout time.Duration) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	var ri RunInfo
+	if p := r.running[id]; p != nil {
+		ri = *p
+	}
 	delete(r.running, id)
 	delete(r.cancels, id)
 	defer r.saveRunningLocked()
@@ -291,6 +329,13 @@ func (r *Runner) finish(parent context.Context, id string, role *roster.Role, ou
 		r.discussLocked(t, tasks, "office", "排程器停止，這個任務重新排入佇列")
 		board.Save(r.C.Board(), t)
 		return
+	}
+	if t.Kind == board.KindChatReply {
+		r.finishChatLocked(t, role, out)
+		return
+	}
+	if t.Kind == board.KindQuestion {
+		defer r.questionClosedLocked(t, tasks)
 	}
 	retry := func(why string) {
 		if r.attempts[id] <= r.C.Cfg.Limits.RetryOnCrash {
@@ -307,6 +352,10 @@ func (r *Runner) finish(parent context.Context, id string, role *roster.Role, ou
 		return
 	}
 	rep, ok := report.Parse(out)
+	if !ok && ri.Resumed {
+		r.resumeFailedLocked(t, tasks)
+		return
+	}
 	if !ok {
 		if runErr != nil {
 			retry("AI 工具異常結束：" + runErr.Error())
@@ -324,9 +373,42 @@ func (r *Runner) finish(parent context.Context, id string, role *roster.Role, ou
 		body += "\n\n### 這次改動的檔案\n" + strings.Join(changed, "\n")
 	}
 	t.Report = body
-	res := handoff.Next(handoff.Input{Task: t, Report: rep, Checks: role.Checks, MaxRounds: r.C.Cfg.Handoff.MaxRounds, Tasks: tasks})
+	if t.Kind == board.KindQuestion {
+		r.finishQuestionLocked(t, tasks, rep)
+		return
+	}
+	cfg := r.C.Cfg
+	res := handoff.Next(handoff.Input{Task: t, Report: rep, Checks: role.Checks, MaxRounds: cfg.Handoff.MaxRounds, Tasks: tasks,
+		AskMax: cfg.Chat.AskMax, Hired: hiredNames(r.C.Dir)})
 	applyLocked(r.C, t, tasks, res, t.Role, r.stamp())
 	r.event(t, res.Status, fmt.Sprintf("%s：%s", role.Title, res.Summary))
+	if res.WaitFor {
+		r.waitForAnswerLocked(t, res, rep)
+		return
+	}
+	r.announceLocked(t, role, res)
+}
+
+// announceLocked 任務結束後在聊天室寫一則系統通知。
+func (r *Runner) announceLocked(t *board.Task, role *roster.Role, res handoff.Result) {
+	var text string
+	switch res.Status {
+	case board.Done:
+		text = fmt.Sprintf("%s完成：%s", role.Title, t.Title)
+	case board.Review:
+		next := ""
+		for _, nt := range res.NewTasks {
+			next = nt.Role
+		}
+		text = fmt.Sprintf("%s完成：%s，交給 %s", role.Title, t.Title, next)
+	case board.Blocked:
+		text = fmt.Sprintf("%s受阻：%s", role.Title, res.Summary)
+	case board.NeedsBoss:
+		text = fmt.Sprintf("%s等老闆決定：%s", role.Title, res.Summary)
+	default:
+		return
+	}
+	r.Say("system", text, "", t.ID, chat.KindSystem)
 }
 
 // finishResearchLocked 職務研究完成：保存研究報告與角色檔，依設定送核准或直接加入。
