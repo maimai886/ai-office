@@ -236,3 +236,20 @@ func TestQuestionCancelled(t *testing.T) {
 	})
 	checkAskerNeedsBoss(t, e, tasks)
 }
+
+// 聊天回覆在空資料夾裡跑，公司資料夾裡的 secrets.json 不給唯讀的 AI 看到。
+func TestChatReplyRunsInEmptyWorkDir(t *testing.T) {
+	e := setup(t)
+	e.tick(t)
+	msg := e.boss(t, "@engineer 在嗎")
+	e.script(msg.ID, chatOut("在"))
+	e.script(msg.ID+".touch", "here.txt")
+	e.tick(t)
+	work := filepath.Join(e.c.Log(), "chat-work")
+	if _, err := os.Stat(filepath.Join(work, "here.txt")); err != nil {
+		t.Errorf("聊天回覆應該在 %s 執行: %v", work, err)
+	}
+	if _, err := os.Stat(filepath.Join(e.c.Dir, "here.txt")); err == nil {
+		t.Error("聊天回覆不該在公司資料夾執行")
+	}
+}

@@ -180,7 +180,7 @@ func (r *Runner) Tick(ctx context.Context) error {
 		if t.Kind != board.KindChatReply && r.projectBusyLocked(t.Project, readOnly(t, role)) {
 			continue
 		}
-		dir, err := r.C.ProjectDir(t.Project)
+		dir, err := r.workDir(t)
 		if err != nil {
 			r.stopLocked(t, tasks, board.Blocked, err.Error())
 			continue
@@ -198,6 +198,19 @@ func (r *Runner) Tick(ctx context.Context) error {
 		r.startLocked(ctx, t, tasks, role, name, eng, dir)
 	}
 	return nil
+}
+
+// workDir 決定成員在哪個資料夾工作。聊天回覆用 log/chat-work 這個空資料夾，
+// 提示裡已經有它需要的一切，也不讓唯讀的 AI 讀到公司資料夾裡的 secrets.json。
+func (r *Runner) workDir(t *board.Task) (string, error) {
+	if t.Kind != board.KindChatReply {
+		return r.C.ProjectDir(t.Project)
+	}
+	dir := filepath.Join(r.C.Log(), "chat-work")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("無法建立聊天回覆的工作資料夾：%v", err)
+	}
+	return dir, nil
 }
 
 // readOnly 聊天回覆和回答問題一律只讀。

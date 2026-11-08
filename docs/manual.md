@@ -277,7 +277,7 @@ office workflow list
 6. 畫面出現「請用手機傳 /start 給 @你的機器人」後，5 分鐘內在手機上找到它傳 `/start`。要私訊機器人，不要在群組裡傳 /start，群組裡的 /start 不會被接受。
 7. 手機收到「已綁定」就完成。之後開著 `office run`，機器人就會一起運作。
 
-token 存在公司資料夾的 `secrets.json`，在 macOS 和 Linux 上權限是 0600，只有你能讀，也會自動加進 `.gitignore`。畫面上只會顯示末 4 碼。
+token 存在公司資料夾的 `secrets.json`，在 macOS 和 Linux 上權限是 0600，只有你能讀，也會自動加進 `.gitignore`。畫面上只會顯示末 4 碼。員工回覆聊天時在空的 `log/chat-work` 資料夾裡跑，看不到這個檔。
 
 ```bash
 office telegram status    # 機器人名稱、是否綁定、token 末 4 碼、通知範圍、日報時間

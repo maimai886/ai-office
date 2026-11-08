@@ -90,10 +90,10 @@ func (c *Company) ProjectDir(name string) (string, error) {
 	return dir, nil
 }
 
-// Lock 確保一間公司同時只有一個排程器在跑。
 // ErrRunning 表示已經有另一個排程器拿著這個工作區。
 var ErrRunning = errors.New("排程器已在執行中")
 
+// Lock 確保一間公司同時只有一個排程器在跑。
 func Lock(dir string) (func(), error) {
 	path := filepath.Join(dir, ".office.lock")
 	if data, err := os.ReadFile(path); err == nil {
