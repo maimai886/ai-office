@@ -177,3 +177,55 @@ func TestQuestionNotAnswered(t *testing.T) {
 		t.Fatalf("沒答出來原任務要待決策: %s %+v", status(tasks), tasks[0])
 	}
 }
+
+// askThenBreak 讓工程師發問，再用 breakQ 弄壞問題任務，回傳之後兩次 Tick 的結果。
+func askThenBreak(t *testing.T, breakQ func(e *env, q *board.Task)) (*env, []*board.Task) {
+	e := setup(t)
+	roster.Hire(e.c.Dir, "designer")
+	e.add(t, &board.Task{Title: "登入頁", Project: "shop", Role: "engineer"})
+	e.script("T0001", asking("designer", "按鈕顏色？"))
+	tasks := e.tick(t)
+	if tasks[0].Status != board.Waiting || len(tasks) != 2 {
+		t.Fatalf("應該先等回答: %s", status(tasks))
+	}
+	breakQ(e, tasks[1])
+	e.tick(t)
+	return e, e.tick(t)
+}
+
+func checkAskerNeedsBoss(t *testing.T, e *env, tasks []*board.Task) {
+	t.Helper()
+	if tasks[0].Status != board.NeedsBoss || !strings.Contains(tasks[0].Discussion, "designer 沒能回答") || len(tasks[0].After) != 0 {
+		t.Fatalf("問題任務結束沒答案，發問的人要待決策: %s %+v", status(tasks), tasks[0])
+	}
+	if n := strings.Count(tasks[0].Discussion, "沒能回答"); n != 1 {
+		t.Fatalf("沒能回答只能記一次，得到 %d", n)
+	}
+	if n := systemTexts(e.allChat(t), "沒能回答"); n != 1 {
+		t.Fatalf("系統訊息只能一次，得到 %d", n)
+	}
+}
+
+func TestQuestionEngineUnavailable(t *testing.T) {
+	e, tasks := askThenBreak(t, func(e *env, q *board.Task) {
+		e.c.Cfg.Engines["ghost"] = e.c.Cfg.Engines["fake"]
+		g := e.c.Cfg.Engines["ghost"]
+		g.Edit, g.Readonly = []string{"no-such-ai-tool-xyz"}, []string{"no-such-ai-tool-xyz"}
+		e.c.Cfg.Engines["ghost"] = g
+		e.c.SaveConfig()
+		q.Engine = "ghost"
+		board.Save(e.c.Board(), q)
+	})
+	if tasks[1].Status != board.Blocked {
+		t.Fatalf("問題任務應該受阻: %s", status(tasks))
+	}
+	checkAskerNeedsBoss(t, e, tasks)
+}
+
+func TestQuestionCancelled(t *testing.T) {
+	e, tasks := askThenBreak(t, func(e *env, q *board.Task) {
+		q.Status = board.Failed
+		board.Save(e.c.Board(), q)
+	})
+	checkAskerNeedsBoss(t, e, tasks)
+}

@@ -163,7 +163,19 @@ func (r *Runner) resumeFailedLocked(t *board.Task, tasks []*board.Task) {
 // wakeWaitingLocked 等回答的任務，問題都有答案了就放回待派，避免上一步漏掉。
 func (r *Runner) wakeWaitingLocked(tasks []*board.Task) {
 	for _, t := range tasks {
-		if t.Status != board.Waiting || len(t.After) == 0 || !afterDone(t, tasks) {
+		if t.Status != board.Waiting || len(t.After) == 0 {
+			continue
+		}
+		// 問題任務在派工時就被擋下或被取消，finish 不會處理，這裡補上交給老闆
+		for _, id := range t.After {
+			q := board.Find(tasks, id)
+			if q != nil && q.Kind == board.KindQuestion && q.Parent == t.ID &&
+				(q.Status == board.Failed || q.Status == board.Blocked || q.Status == board.NeedsBoss) {
+				r.questionClosedLocked(q, tasks)
+				break
+			}
+		}
+		if t.Status != board.Waiting || !afterDone(t, tasks) {
 			continue
 		}
 		t.Status = board.Todo
