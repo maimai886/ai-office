@@ -53,6 +53,7 @@ func Find() (*Company, error) {
 }
 
 func (c *Company) Board() string     { return filepath.Join(c.Dir, "board") }
+func (c *Company) Chat() string      { return filepath.Join(c.Dir, "chat") }
 func (c *Company) Log() string       { return filepath.Join(c.Dir, "log") }
 func (c *Company) Runs() string      { return filepath.Join(c.Dir, "log", "runs") }
 func (c *Company) SaveConfig() error { return c.Cfg.Save(filepath.Join(c.Dir, ConfigFile)) }
