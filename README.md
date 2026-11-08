@@ -14,11 +14,19 @@
 
 ## 安裝
 
+macOS 或 Linux：
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/maimai886/ai-office/main/install.sh | sh
 ```
 
-需要 macOS 或 Linux，以及至少一個已登入的 AI 命令列工具。
+Windows 10 以上（PowerShell）：
+
+```powershell
+irm https://raw.githubusercontent.com/maimai886/ai-office/main/install.ps1 | iex
+```
+
+需要 macOS、Linux 或 Windows 10 以上，以及至少一個已登入的 AI 命令列工具。
 
 從原始碼編譯（需要 Go 1.22 以上）：
 

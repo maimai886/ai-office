@@ -4,7 +4,7 @@ AI Office 把你電腦上的 AI 命令列工具（Claude Code、Codex、Gemini�
 
 ## 1. 需要什麼
 
-- macOS 或 Linux。
+- macOS、Linux 或 Windows 10 以上。
 - 至少一個已經登入、可以用的 AI 命令列工具：`claude`、`codex`、`gemini` 或 `cursor-agent`。
 - 不用裝 Python、Node 或其他執行環境。
 - 專案建議都放在 git 裡，員工改了什麼才看得出來。
@@ -15,7 +15,17 @@ AI Office 把你電腦上的 AI 命令列工具（Claude Code、Codex、Gemini�
 curl -fsSL https://raw.githubusercontent.com/maimai886/ai-office/main/install.sh | sh
 ```
 
-腳本會判斷平台，把 `office` 放進 `~/.local/bin`。也可以到 GitHub Releases 下載對應平台的壓縮檔，解開後自己放進 PATH。
+macOS 或 Linux 用上面這行，腳本會判斷平台，把 `office` 放進 `~/.local/bin`。
+
+Windows 在 PowerShell 執行：
+
+```powershell
+irm https://raw.githubusercontent.com/maimai886/ai-office/main/install.ps1 | iex
+```
+
+腳本會把 `office.exe` 放進 `%LOCALAPPDATA%\Programs\ai-office`，並加進使用者的 PATH。加完後重新開一個終端機視窗。
+
+也可以到 GitHub Releases 下載對應平台的壓縮檔（Windows 是 zip），解開後自己放進 PATH。
 
 確認裝好：
 
