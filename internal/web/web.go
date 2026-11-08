@@ -287,6 +287,7 @@ type TelegramStatus struct {
 	State       string `json:"state"` // 未設定、等待綁定、已綁定
 	BotName     string `json:"bot_name"`
 	TokenMasked string `json:"token_masked"`
+	UserName    string `json:"user_name"` // 綁定的帳號名稱，沒綁定是空字串
 	Notify      string `json:"notify"`
 	Daily       string `json:"daily"`
 }
@@ -438,7 +439,7 @@ func Handler(c *company.Company, d Deps) http.Handler {
 	mux.HandleFunc("/api/telegram/{action}", a.telegram)
 	mux.HandleFunc("/api/service", a.service)
 	mux.HandleFunc("/api/service/{action}", a.service)
-	return mux
+	return hostGuard(mux)
 }
 
 type webErr string

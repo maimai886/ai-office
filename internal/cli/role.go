@@ -112,10 +112,10 @@ func researchRole(c *ctx, co *company.Company, name, desc string) error {
 	}
 	b.WriteString("### 要求\n依職務研究員的調查範圍逐項調查後，輸出角色檔與完整研究報告。角色檔的 name 必須是 " + name + "。")
 	t := &board.Task{
-		ID: board.NextID(co.Board()), Title: "職務研究：" + name, Role: roster.Recruiter, Target: name,
+		Title: "職務研究：" + name, Role: roster.Recruiter, Target: name,
 		Status: board.Todo, Round: 1, Created: now(), CreatedBy: "ceo", Brief: b.String(),
 	}
-	if err := board.Save(co.Board(), t); err != nil {
+	if err := board.Create(co.Board(), t); err != nil {
 		return err
 	}
 	events.Append(co.Log(), events.Event{Task: t.ID, Role: roster.Recruiter, Kind: "new", Text: "建立職務研究任務：" + name})

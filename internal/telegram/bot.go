@@ -165,6 +165,10 @@ func (b *Bot) Bind(ctx context.Context) error {
 				return err
 			}
 			s.Telegram.ChatID, s.Telegram.UserID = m.Chat.ID, m.From.ID
+			s.Telegram.UserName = m.From.Username
+			if s.Telegram.UserName == "" {
+				s.Telegram.UserName = m.From.FirstName
+			}
 			if err := secrets.Save(b.Dir, s); err != nil {
 				return err
 			}

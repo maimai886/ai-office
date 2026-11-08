@@ -187,7 +187,7 @@ func (m *telegramManager) Status() web.TelegramStatus {
 	st.Bound = tg.UserID != 0 && tg.ChatID != 0
 	st.State = "等待綁定"
 	if st.Bound {
-		st.State = "已綁定"
+		st.State, st.UserName = "已綁定", tg.UserName
 	}
 	return st
 }
@@ -218,7 +218,7 @@ func (m *telegramManager) Unbind() error {
 	if err != nil {
 		return err
 	}
-	s.Telegram.ChatID, s.Telegram.UserID = 0, 0
+	s.Telegram.ChatID, s.Telegram.UserID, s.Telegram.UserName = 0, 0, ""
 	return secrets.Save(m.dir, s)
 }
 

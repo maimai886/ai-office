@@ -541,13 +541,15 @@ func applyLocked(c *company.Company, t *board.Task, tasks []*board.Task, res han
 		}
 	}
 	for _, nt := range res.NewTasks {
-		nt.ID = board.NextID(c.Board())
 		nt.Status = board.Todo
 		nt.Created = now
 		if nt.Round == 0 {
 			nt.Round = 1
 		}
-		board.Save(c.Board(), nt)
+		if err := board.Create(c.Board(), nt); err != nil {
+			events.Append(c.Log(), events.Event{Project: nt.Project, Role: nt.Role, Kind: "error", Text: "無法建立新任務：" + err.Error()})
+			continue
+		}
 		events.Append(c.Log(), events.Event{Task: nt.ID, Project: nt.Project, Role: nt.Role, Kind: "new", Text: fmt.Sprintf("新任務交給 %s：%s", nt.Role, nt.Title)})
 	}
 }

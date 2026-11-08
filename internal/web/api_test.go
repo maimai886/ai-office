@@ -44,7 +44,7 @@ func (f *fakeTelegram) Status() TelegramStatus {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	st := TelegramStatus{Configured: f.token != "", Bound: f.bound, BotName: "office_bot",
-		TokenMasked: "****" + f.token[max(0, len(f.token)-4):], Notify: "important", Daily: "09:00", State: "等待綁定"}
+		TokenMasked: "****" + f.token[max(0, len(f.token)-4):], Notify: "important", Daily: "09:00", State: "等待綁定", UserName: "阿明"}
 	return st
 }
 
@@ -92,12 +92,15 @@ func newRig(t *testing.T) *rig {
 // do 送一個本機網頁會送的請求；POST 帶 JSON。
 func (r *rig) do(t *testing.T, method, path, body string, hdr ...string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	req.Host = "127.0.0.1:8790"
-	if method == "POST" {
+	req := localReq(method, path, strings.NewReader(body))
+	if method == "POST" && req.Header.Get("Content-Type") == "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	for i := 0; i+1 < len(hdr); i += 2 {
+		if hdr[i] == "Host" {
+			req.Host = hdr[i+1]
+			continue
+		}
 		req.Header.Set(hdr[i], hdr[i+1])
 	}
 	rec := httptest.NewRecorder()
@@ -335,7 +338,7 @@ func TestTelegramAPI(t *testing.T) {
 
 	rec = r.do(t, "GET", "/api/telegram/status", "")
 	decode(t, rec, &got)
-	if rec.Code != 200 || got["configured"] != true || got["token_masked"] != "****abcd" || got["state"] != "等待綁定" {
+	if rec.Code != 200 || got["configured"] != true || got["token_masked"] != "****abcd" || got["state"] != "等待綁定" || got["user_name"] != "阿明" {
 		t.Fatalf("%s", rec.Body.String())
 	}
 	if strings.Contains(rec.Body.String(), "VERYSECRET") || strings.Contains(rec.Body.String(), fullToken) {
@@ -388,7 +391,20 @@ func Test沒注入的功能回503(t *testing.T) {
 	h := Handler(c, Deps{})
 	for _, p := range []string{"/api/telegram/status", "/api/service"} {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
+		h.ServeHTTP(rec, localReq("GET", p, nil))
 		wantErr(t, rec, http.StatusServiceUnavailable)
+	}
+}
+
+func Test網址不是本機一律403(t *testing.T) {
+	r := newRig(t)
+	for _, host := range []string{"evil.com", "evil.com:8790", "127.0.0.1.evil.com:8790"} {
+		wantErr(t, r.do(t, "GET", "/api/chat", "", "Host", host), 403)
+		wantErr(t, r.do(t, "GET", "/api/state", "", "Host", host), 403)
+	}
+	for _, host := range []string{"127.0.0.1:8790", "localhost:8790", "[::1]:8790", "localhost"} {
+		if rec := r.do(t, "GET", "/api/chat", "", "Host", host); rec.Code != 200 {
+			t.Fatalf("%s 要通過：%d", host, rec.Code)
+		}
 	}
 }

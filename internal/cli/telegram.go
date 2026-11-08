@@ -81,7 +81,7 @@ func cmdTelegram(c *ctx, co *company.Company, args []string) error {
 		if err != nil {
 			return err
 		}
-		s.Telegram.ChatID, s.Telegram.UserID = 0, 0
+		s.Telegram.ChatID, s.Telegram.UserID, s.Telegram.UserName = 0, 0, ""
 		if err := secrets.Save(co.Dir, s); err != nil {
 			return err
 		}

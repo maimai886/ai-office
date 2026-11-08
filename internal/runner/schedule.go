@@ -2,6 +2,7 @@ package runner
 
 import (
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/maimai886/ai-office/internal/board"
@@ -13,14 +14,18 @@ import (
 
 const scheduleLayout = "2006-01-02 15:04"
 
+// scheduleMu 保護排程檔的讀改寫，排程器和網頁在同一個程式裡時不會互相蓋掉。
+// 排程器先拿 r.mu 再拿這個；網頁和指令只拿這個，不碰 r.mu。
+var scheduleMu sync.Mutex
+
 // OpenScheduleTask 依定時任務開一個一般任務並存檔，排程器到點和 office schedule run 都用它。
 func OpenScheduleTask(c *company.Company, s *schedule.Schedule, now time.Time) (*board.Task, error) {
 	t := &board.Task{
-		ID: board.NextID(c.Board()), Title: s.Title, Project: s.Project, Role: s.Role,
+		Title: s.Title, Project: s.Project, Role: s.Role,
 		Status: board.Todo, Then: append([]string(nil), s.Then...), Round: 1,
 		Created: now.Format(scheduleLayout), CreatedBy: "schedule:" + s.ID, Brief: s.Body,
 	}
-	if err := board.Save(c.Board(), t); err != nil {
+	if err := board.Create(c.Board(), t); err != nil {
 		return nil, err
 	}
 	events.Append(c.Log(), events.Event{Task: t.ID, Project: t.Project, Role: t.Role, Kind: "new", Text: fmt.Sprintf("定時任務 %s 開了新任務交給 %s：%s", s.ID, t.Role, t.Title)})
@@ -45,6 +50,8 @@ func (r *Runner) loadSchedulesLocked() ([]*schedule.Schedule, bool) {
 func (r *Runner) StartSchedules() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	scheduleMu.Lock()
+	defer scheduleMu.Unlock()
 	list, ok := r.loadSchedulesLocked()
 	if !ok || len(list) == 0 {
 		return nil
@@ -62,6 +69,8 @@ func (r *Runner) StartSchedules() error {
 
 // runSchedulesLocked 每次 Tick 檢查有沒有到點的定時任務，回傳加上新任務後的清單。
 func (r *Runner) runSchedulesLocked(tasks []*board.Task) []*board.Task {
+	scheduleMu.Lock()
+	defer scheduleMu.Unlock()
 	list, ok := r.loadSchedulesLocked()
 	if !ok {
 		return tasks

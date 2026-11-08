@@ -189,7 +189,7 @@ func TestBind記下ChatID與UserID(t *testing.T) {
 	r.tg.script = []func(http.ResponseWriter){
 		body(`{"ok":true,"result":[]}`),
 		body(`{"ok":true,"result":[{"update_id":4,"message":{"message_id":1,"from":{"id":42},"chat":{"id":-100,"type":"group"},"text":"/start"}}]}`),
-		body(`{"ok":true,"result":[{"update_id":5,"message":{"message_id":2,"from":{"id":42},"chat":{"id":7,"type":"private"},"text":"/start"}}]}`),
+		body(`{"ok":true,"result":[{"update_id":5,"message":{"message_id":2,"from":{"id":42,"first_name":"阿明"},"chat":{"id":7,"type":"private"},"text":"/start"}}]}`),
 		body(`{"ok":true,"result":[]}`),
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -198,7 +198,7 @@ func TestBind記下ChatID與UserID(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, _ := secrets.Load(r.dir)
-	if s.Telegram.ChatID != 7 || s.Telegram.UserID != 42 || s.Telegram.Token != tok {
+	if s.Telegram.ChatID != 7 || s.Telegram.UserID != 42 || s.Telegram.Token != tok || s.Telegram.UserName != "阿明" {
 		t.Fatalf("secrets=%+v", s.Telegram)
 	}
 	if got := r.tg.texts(); len(got) != 1 || !strings.Contains(got[0], "已綁定") || r.tg.sent[0].ChatID != 7 {

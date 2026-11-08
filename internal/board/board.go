@@ -4,11 +4,13 @@ package board
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/maimai886/ai-office/internal/front"
 )
@@ -168,6 +170,66 @@ func Save(dir string, t *Task) error {
 	}
 	t.Path = path
 	return os.Rename(tmp, path)
+}
+
+// createMu 讓同一個程式裡同時建立任務時一個一個來。
+var createMu sync.Mutex
+
+// createHook 測試用，在搶編號之前呼叫，模擬別的程式剛好先佔走。
+var createHook func(path string)
+
+// Create 建立新任務：自己取編號，用不會覆蓋的方式建檔。
+// 別的程式剛好先佔走這個編號時換下一個，最多試 50 次。更新已有的任務用 Save。
+func Create(dir string, t *Task) error {
+	createMu.Lock()
+	defer createMu.Unlock()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, "new-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	tmp.Close()
+	defer os.Remove(tmpPath)
+	for i := 0; i < 50; i++ {
+		t.ID = NextID(dir)
+		path := fileFor(dir, t.ID)
+		if err := os.WriteFile(tmpPath, []byte(t.Render()), 0o644); err != nil {
+			return err
+		}
+		if createHook != nil {
+			createHook(path)
+		}
+		// 硬連結碰到已存在的檔會失敗，不會蓋掉；成功時新檔一出現就是完整內容
+		err := os.Link(tmpPath, path)
+		if err == nil {
+			t.Path = path
+			return nil
+		}
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		// 不支援硬連結的磁碟改用只建新檔的方式
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		_, werr := f.WriteString(t.Render())
+		if cerr := f.Close(); werr == nil {
+			werr = cerr
+		}
+		if werr != nil {
+			return werr
+		}
+		t.Path = path
+		return nil
+	}
+	return fmt.Errorf("試了 50 個編號都被佔走，無法建立任務")
 }
 
 func Load(dir, id string) (*Task, error) {

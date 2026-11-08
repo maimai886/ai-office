@@ -183,10 +183,10 @@ func taskAdd(c *ctx, co *company.Company, flags map[string]string) error {
 		by = "ceo"
 	}
 	t := &board.Task{
-		ID: board.NextID(co.Board()), Title: title, Project: flags["project"], Role: role, Engine: flags["engine"],
+		Title: title, Project: flags["project"], Role: role, Engine: flags["engine"],
 		Status: board.Todo, Then: then, After: after, Round: 1, Created: now(), CreatedBy: by, Brief: strings.TrimSpace(body),
 	}
-	if err := board.Save(co.Board(), t); err != nil {
+	if err := board.Create(co.Board(), t); err != nil {
 		return err
 	}
 	events.Append(co.Log(), events.Event{Task: t.ID, Project: t.Project, Role: role, Kind: "new", Text: fmt.Sprintf("新任務交給 %s：%s", role, title)})

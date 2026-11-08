@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -36,6 +37,13 @@ func setup(t *testing.T) *company.Company {
 		t.Fatal(err)
 	}
 	return c
+}
+
+// localReq 是本機網頁送的請求：網址是 127.0.0.1。
+func localReq(method, path string, body io.Reader) *http.Request {
+	req := httptest.NewRequest(method, path, body)
+	req.Host = "127.0.0.1:8790"
+	return req
 }
 
 func TestBuildState(t *testing.T) {
@@ -84,17 +92,17 @@ func TestHandler(t *testing.T) {
 	c := setup(t)
 	h := Handler(c, Deps{Running: func() []runner.RunInfo { return nil }})
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	h.ServeHTTP(rec, localReq("GET", "/", nil))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "/three.min.js") {
 		t.Fatalf("首頁: %d", rec.Code)
 	}
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/three.min.js", nil))
+	h.ServeHTTP(rec, localReq("GET", "/three.min.js", nil))
 	if rec.Code != 200 || rec.Body.Len() < 100000 {
 		t.Fatal("three.js 要包在執行檔裡")
 	}
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/state", nil))
+	h.ServeHTTP(rec, localReq("GET", "/api/state", nil))
 	var st State
 	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &st) != nil || len(st.Projects) != 2 {
 		t.Fatalf("/api/state: %d %s", rec.Code, rec.Body.String())
@@ -108,19 +116,19 @@ func TestProjectsAPI(t *testing.T) {
 	os.Mkdir(filepath.Join(root, "blog"), 0o755)
 
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/candidates?root="+root, nil))
+	h.ServeHTTP(rec, localReq("GET", "/api/candidates?root="+root, nil))
 	if !strings.Contains(rec.Body.String(), "blog") {
 		t.Fatal(rec.Body.String())
 	}
 	body := `{"action":"add","paths":["` + filepath.Join(root, "blog") + `"]}`
-	req := httptest.NewRequest("POST", "/api/projects", strings.NewReader(body))
+	req := localReq("POST", "/api/projects", strings.NewReader(body))
 	req.Header.Set("Content-Type", "text/plain")
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatal("不是 JSON 的請求要擋掉，避免別的網站偷送表單")
 	}
-	req = httptest.NewRequest("POST", "/api/projects", strings.NewReader(body))
+	req = localReq("POST", "/api/projects", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", "https://evil.example")
 	rec = httptest.NewRecorder()
@@ -128,7 +136,7 @@ func TestProjectsAPI(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Fatal("別的網站來的要擋掉")
 	}
-	req = httptest.NewRequest("POST", "/api/projects", strings.NewReader(body))
+	req = localReq("POST", "/api/projects", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)

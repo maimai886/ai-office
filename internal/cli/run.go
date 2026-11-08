@@ -148,12 +148,13 @@ func cmdRun(c *ctx, co *company.Company, args []string) error {
 		case <-ctx.Done():
 			c.printf("\n正在停止，等待執行中的任務結束……\n")
 			r.Wait()
-			tg.Stop()
+			// 先關網頁，免得關機途中又有人從網頁重新設定 Telegram
 			if srv != nil {
 				shutdown, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 				srv.Shutdown(shutdown)
 				cancel()
 			}
+			tg.Stop()
 			c.printf("已停止。未完成的任務已放回佇列，下次執行 office run 時會繼續。\n")
 			return nil
 		case <-ticker.C:

@@ -94,7 +94,7 @@ func (a *api) logFile(w http.ResponseWriter, r *http.Request) {
 	if !allow(w, r, http.MethodGet) {
 		return
 	}
-	if !originOK(r) || !loopbackHost(r) {
+	if !originOK(r) {
 		jsonErr(w, http.StatusForbidden, errCrossOrigin)
 		return
 	}

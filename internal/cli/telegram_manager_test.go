@@ -60,7 +60,7 @@ func newPollTelegram(t *testing.T) *pollTelegram {
 				f.update++
 				id := f.update
 				f.mu.Unlock()
-				fmt.Fprintf(w, `{"ok":true,"result":[{"update_id":%d,"message":{"message_id":1,"from":{"id":42},"chat":{"id":7,"type":"private"},"text":"/start"}}]}`, id)
+				fmt.Fprintf(w, `{"ok":true,"result":[{"update_id":%d,"message":{"message_id":1,"from":{"id":42,"username":"aming","first_name":"阿明"},"chat":{"id":7,"type":"private"},"text":"/start"}}]}`, id)
 			case <-r.Context().Done():
 			}
 		}
@@ -144,6 +144,9 @@ func TestTelegramManager網頁設定時先停機器人綁定後再啟動(t *test
 	waitFor(t, "綁定開始輪詢", func() bool { return f.polling(tgTok) })
 	f.start <- struct{}{}
 	waitFor(t, "綁定後機器人重新啟動", func() bool { return m.Running() && m.Status().State == "已綁定" })
+	if st := m.Status(); st.UserName != "aming" {
+		t.Fatalf("要顯示綁定的帳號名稱：%+v", st)
+	}
 	waitFor(t, "機器人重新輪詢", func() bool { return f.polling(tgTok) })
 
 	if err := m.Test(); err != nil {
@@ -163,7 +166,7 @@ func TestTelegramManager網頁設定時先停機器人綁定後再啟動(t *test
 	if err := m.Unbind(); err != nil {
 		t.Fatal(err)
 	}
-	if m.Running() || m.Status().State != "等待綁定" {
+	if st := m.Status(); m.Running() || st.State != "等待綁定" || st.UserName != "" {
 		t.Fatalf("解除綁定要停機器人：%+v", m.Status())
 	}
 	if err := m.Test(); err == nil {

@@ -17,6 +17,8 @@ type Telegram struct {
 	ChatID  int64  `json:"chat_id"`
 	UserID  int64  `json:"user_id"`
 	BotName string `json:"bot_name"`
+	// UserName 是綁定帳號的顯示名稱：有 username 用 username，沒有就用名字
+	UserName string `json:"user_name,omitempty"`
 }
 
 type Secrets struct {

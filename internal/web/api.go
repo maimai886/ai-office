@@ -70,6 +70,17 @@ func loopbackHost(r *http.Request) bool {
 	return host == "127.0.0.1" || host == "localhost" || host == "::1"
 }
 
+// hostGuard 網址不是本機就回 403，擋掉把別的網域指到 127.0.0.1 來讀寫的網站。
+func hostGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !loopbackHost(r) {
+			jsonErr(w, http.StatusForbidden, "只接受用 127.0.0.1 或 localhost 開的網頁")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // allow 方法不對就回 405。
 func allow(w http.ResponseWriter, r *http.Request, methods ...string) bool {
 	for _, m := range methods {

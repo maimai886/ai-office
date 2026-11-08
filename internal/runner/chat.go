@@ -127,11 +127,14 @@ func (r *Runner) dispatchChatLocked(tasks []*board.Task) []*board.Task {
 				continue
 			}
 			nt := &board.Task{
-				ID: board.NextID(r.C.Board()), Kind: board.KindChatReply, Role: who, ChatMsg: m.ID,
+				Kind: board.KindChatReply, Role: who, ChatMsg: m.ID,
 				Title: "回覆聊天：" + firstRunes(m.Text, 30), Status: board.Todo, Round: 1,
 				Created: r.stamp(), CreatedBy: m.From,
 			}
-			board.Save(r.C.Board(), nt)
+			if err := board.Create(r.C.Board(), nt); err != nil {
+				r.event(nt, "error", "無法建立聊天回覆任務："+err.Error())
+				continue
+			}
 			tasks = append(tasks, nt)
 			r.event(nt, "new", fmt.Sprintf("%s 在聊天室被 %s 叫到", who, m.From))
 		}

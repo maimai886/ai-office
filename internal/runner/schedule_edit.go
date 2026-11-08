@@ -66,6 +66,8 @@ func AddSchedule(co *company.Company, in NewSchedule, now time.Time) (*schedule.
 			return nil, fmt.Errorf("專案 %s 尚未登記（已登記：%s）", in.Project, strings.Join(names, "、"))
 		}
 	}
+	scheduleMu.Lock()
+	defer scheduleMu.Unlock()
 	list, err := schedule.Load(co.Schedules())
 	if err != nil {
 		return nil, err
@@ -104,6 +106,8 @@ func ScheduleAction(co *company.Company, action, id string, now time.Time) (*sch
 	if !known {
 		return nil, nil, fmt.Errorf("不認得的動作 %s，只能是 %s", action, strings.Join(ScheduleActions, "、"))
 	}
+	scheduleMu.Lock()
+	defer scheduleMu.Unlock()
 	list, err := schedule.Load(co.Schedules())
 	if err != nil {
 		return nil, nil, err
