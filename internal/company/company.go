@@ -91,12 +91,15 @@ func (c *Company) ProjectDir(name string) (string, error) {
 }
 
 // Lock 確保一間公司同時只有一個排程器在跑。
+// ErrRunning 表示已經有另一個排程器拿著這個工作區。
+var ErrRunning = errors.New("排程器已在執行中")
+
 func Lock(dir string) (func(), error) {
 	path := filepath.Join(dir, ".office.lock")
 	if data, err := os.ReadFile(path); err == nil {
 		pid, _ := strconv.Atoi(strings.TrimSpace(string(data)))
 		if pid > 0 && pid != os.Getpid() && processAlive(pid) {
-			return nil, fmt.Errorf("排程器已在執行中（PID %d）", pid)
+			return nil, fmt.Errorf("%w（PID %d）", ErrRunning, pid)
 		}
 	}
 	if err := os.WriteFile(path, []byte(strconv.Itoa(os.Getpid())), 0o644); err != nil {

@@ -1,6 +1,10 @@
 package web
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/maimai886/ai-office/internal/service"
+)
 
 // service：GET /api/service 看狀態；POST /api/service/install、uninstall。
 func (a *api) service(w http.ResponseWriter, r *http.Request) {
@@ -13,26 +17,30 @@ func (a *api) service(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, http.StatusServiceUnavailable, "這裡沒有啟用背景服務設定")
 		return
 	}
-	status := func() {
+	status := func(hint string) {
 		installed, running, detail := a.d.Service.Status()
-		writeJSON(w, http.StatusOK, map[string]any{"installed": installed, "running": running, "detail": detail})
+		body := map[string]any{"installed": installed, "running": running, "detail": detail}
+		if hint != "" {
+			body["hint"] = hint
+		}
+		writeJSON(w, http.StatusOK, body)
 	}
 	if action == "" {
 		if allow(w, r, http.MethodGet) {
-			status()
+			status("")
 		}
 		return
 	}
 	if !post(w, r) {
 		return
 	}
-	do := a.d.Service.Install
+	do, hint := a.d.Service.Install, service.InstalledHint
 	if action == "uninstall" {
-		do = a.d.Service.Uninstall
+		do, hint = a.d.Service.Uninstall, ""
 	}
 	if err := do(); err != nil {
 		jsonErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	status()
+	status(hint)
 }

@@ -20,10 +20,14 @@ const (
 	winTask     = "AIOffice"
 )
 
+// InstalledHint 是安裝成功後給使用者的提醒，指令列和網頁共用。
+const InstalledHint = "如果現在有 office run 在跑，關掉它，背景服務就會接手"
+
 type Spec struct {
 	Exe     string // office 執行檔絕對路徑
 	Company string // 公司資料夾
 	LogFile string // 公司資料夾/log/service.log
+	Path    string // 安裝當下的 PATH，背景服務才找得到 claude 等指令
 }
 
 func xmlEscape(s string) string {
@@ -71,18 +75,21 @@ func plist(s Spec) string {
 	<array>
 		<string>` + e(s.Exe) + `</string>
 		<string>run</string>
+		<string>--service</string>
 	</array>
 	<key>WorkingDirectory</key>
 	<string>` + e(s.Company) + `</string>
 	<key>EnvironmentVariables</key>
 	<dict>
 		<key>OFFICE_HOME</key>
-		<string>` + e(s.Company) + `</string>
+		<string>` + e(s.Company) + `</string>` + plistEnvPath(s.Path) + `
 	</dict>
 	<key>RunAtLoad</key>
 	<true/>
 	<key>KeepAlive</key>
 	<true/>
+	<key>ThrottleInterval</key>
+	<integer>30</integer>
 	<key>StandardOutPath</key>
 	<string>` + e(s.LogFile) + `</string>
 	<key>StandardErrorPath</key>
@@ -92,17 +99,27 @@ func plist(s Spec) string {
 `
 }
 
+// plistEnvPath 產生 plist 裡的 PATH 設定，沒有 PATH 就不寫。
+func plistEnvPath(p string) string {
+	if p == "" {
+		return ""
+	}
+	return "\n\t\t<key>PATH</key>\n\t\t<string>" + xmlEscape(p) + "</string>"
+}
+
 func pct(s string) string { return strings.ReplaceAll(s, "%", "%%") }
 
 func unit(s Spec) string {
 	return `[Unit]
 Description=AI Office 排程器
+StartLimitIntervalSec=0
 
 [Service]
-ExecStart=` + systemdQuote(strings.ReplaceAll(s.Exe, `$`, `$$`)) + ` run
+ExecStart=` + systemdQuote(strings.ReplaceAll(s.Exe, `$`, `$$`)) + ` run --service
 WorkingDirectory=` + pct(s.Company) + `
-Environment=` + systemdQuote("OFFICE_HOME="+s.Company) + `
+Environment=` + systemdQuote("OFFICE_HOME="+s.Company) + unitPathEnv(s.Path) + `
 Restart=on-failure
+RestartSec=10
 StandardOutput=append:` + pct(s.LogFile) + `
 StandardError=append:` + pct(s.LogFile) + `
 
@@ -111,8 +128,16 @@ WantedBy=default.target
 `
 }
 
+// unitPathEnv 產生 unit 裡的 PATH 設定。Environment 不展開錢字號，所以不用跳脫錢字號。
+func unitPathEnv(p string) string {
+	if p == "" {
+		return ""
+	}
+	return "\nEnvironment=" + systemdQuote("PATH="+p)
+}
+
 func winTR(s Spec) string {
-	return `"` + s.Exe + `" run --no-console --home "` + s.Company + `"`
+	return `"` + s.Exe + `" run --service --no-console --home "` + s.Company + `"`
 }
 
 // InstallCommands 回傳安裝要執行的指令，每個是 argv。

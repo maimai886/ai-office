@@ -76,12 +76,59 @@ func (g *sleepGuard) close() {
 	}
 }
 
+// LockRetryEvery 是背景服務拿不到工作區時再試的間隔。
+var LockRetryEvery = 30 * time.Second
+
+// serviceLogMax 是 service.log 的大小上限，背景服務啟動時超過就換新檔。
+const serviceLogMax = 5 << 20
+
+// rotateServiceLog 在紀錄檔超過上限時改名成 .1，舊的 .1 直接蓋掉。
+func rotateServiceLog(path string, max int64) {
+	fi, err := os.Stat(path)
+	if err != nil || fi.Size() <= max {
+		return
+	}
+	os.Remove(path + ".1")
+	os.Rename(path, path+".1")
+}
+
+// lockForService 讓背景服務等前景的 office run 結束後接手，ctx 取消時回傳 nil 鎖。
+func lockForService(stopCtx context.Context, c *ctx, dir string) (func(), error) {
+	unlock, err := company.Lock(dir)
+	if err == nil || !errors.Is(err, company.ErrRunning) {
+		return unlock, err
+	}
+	fmt.Fprintf(c.err, "%v，背景服務等它結束後接手，每 %s 再試一次\n", err, LockRetryEvery)
+	for {
+		select {
+		case <-stopCtx.Done():
+			return nil, nil
+		case <-time.After(LockRetryEvery):
+		}
+		unlock, err = company.Lock(dir)
+		if err == nil {
+			c.printf("工作區空出來了，背景服務開始執行\n")
+			return unlock, nil
+		}
+		if !errors.Is(err, company.ErrRunning) {
+			return nil, err
+		}
+	}
+}
+
 func cmdRun(c *ctx, co *company.Company, args []string) error {
-	flags, _ := parse(args, "no-web", "no-console")
+	flags, _ := parse(args, "no-web", "no-console", "service")
+	asService := flags["service"] == "true"
 	if flags["no-console"] == "true" {
 		hideConsole()
+	}
+	if asService || flags["no-console"] == "true" {
 		if err := os.MkdirAll(co.Log(), 0o755); err == nil {
-			if f, err := os.OpenFile(filepath.Join(co.Log(), "service.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
+			logPath := filepath.Join(co.Log(), "service.log")
+			if asService {
+				rotateServiceLog(logPath, serviceLogMax)
+			}
+			if f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
 				defer f.Close()
 				c = &ctx{in: c.in, raw: c.raw, out: f, err: f}
 			}
@@ -89,7 +136,20 @@ func cmdRun(c *ctx, co *company.Company, args []string) error {
 	}
 	var mu sync.Mutex
 	c = &ctx{in: c.in, raw: c.raw, out: syncWriter{&mu, c.out}, err: syncWriter{&mu, c.err}}
-	unlock, err := company.Lock(co.Dir)
+
+	ctx, stop := signal.NotifyContext(baseContext(), stopSignals()...)
+	defer stop()
+
+	var unlock func()
+	var err error
+	if asService {
+		unlock, err = lockForService(ctx, c, co.Dir)
+		if err == nil && unlock == nil {
+			return nil
+		}
+	} else {
+		unlock, err = company.Lock(co.Dir)
+	}
 	if err != nil {
 		return err
 	}
@@ -103,9 +163,6 @@ func cmdRun(c *ctx, co *company.Company, args []string) error {
 	if err := pruneOld(co, time.Now()); err != nil {
 		fmt.Fprintf(c.err, "清理舊紀錄時出錯：%v\n", err)
 	}
-
-	ctx, stop := signal.NotifyContext(baseContext(), stopSignals()...)
-	defer stop()
 
 	tg := newTelegramManager(c, co.Dir, ctx)
 	var srv *http.Server

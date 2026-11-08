@@ -1446,7 +1446,10 @@ async function loadService() {
       } }, "移除")
     : h("button", { type: "button", class: "primary", onclick: async () => {
         flash(msg, "安裝中…");
-        try { await post("/api/service/install", {}); flash(msg, "已安裝"); } catch (e) { flash(msg, e.message, true); }
+        try {
+          const res = await post("/api/service/install", {});
+          flash(msg, res && res.hint ? "已安裝。" + res.hint + "。" : "已安裝");
+        } catch (e) { flash(msg, e.message, true); }
         loadService();
       } }, "安裝");
   box.replaceChildren(...[h("div", { class: "row" }, text), st.installed && st.detail && h("div", { class: "row muted" }, st.detail), h("div", { class: "line" }, btn)].filter(Boolean));

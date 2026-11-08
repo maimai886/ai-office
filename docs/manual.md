@@ -325,7 +325,9 @@ office service uninstall   停止並移除
 - macOS：寫入 `~/Library/LaunchAgents/com.ai-office.run.plist`，登入後自動執行，掛掉會自動重開。
 - Linux：寫入 `~/.config/systemd/user/ai-office.service`。想在沒登入時也執行，另外執行一次 `loginctl enable-linger $USER`。
 - Windows：建立名為 AIOffice 的排程工作，登入時執行，不會留黑視窗。
-- 服務的輸出都在 `log/service.log`。
+- 服務會記住安裝當下的 PATH，所以要先在找得到 claude 等 AI 指令的終端機裡安裝；之後新裝了 AI 指令，重新執行一次 `office service install`。
+- 安裝時如果前景已經有 `office run` 在跑，背景服務會每 30 秒再試一次，等你關掉前景那個就自動接手。
+- 服務的輸出都在 `log/service.log`，每次服務啟動時超過 5MB 會改名成 `service.log.1`，只留一份舊的。
 - `office doctor` 會顯示服務有沒有安裝、有沒有在跑。
 
 **防睡眠**

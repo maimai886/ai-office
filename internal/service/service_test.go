@@ -84,7 +84,7 @@ func TestWindows安裝指令(t *testing.T) {
 	if !strings.Contains(first, "ONLOGON") || !strings.Contains(first, "AIOffice") {
 		t.Errorf("缺 ONLOGON 或工作名: %v", cmds[0])
 	}
-	want := `"C:\Program Files\office.exe" run --no-console --home "C:\My Company"`
+	want := `"C:\Program Files\office.exe" run --service --no-console --home "C:\My Company"`
 	found := false
 	for i, a := range cmds[0] {
 		if a == "/TR" && cmds[0][i+1] == want {
@@ -228,6 +228,50 @@ func TestUnit跳脫百分號與錢字號(t *testing.T) {
 			if !strings.Contains(body, want) {
 				t.Errorf("缺少 %q\n%s", want, body)
 			}
+		}
+	}
+}
+
+func TestPlist帶PATH與服務旗標與重啟間隔(t *testing.T) {
+	s := spec("/c")
+	s.Path = "/opt/homebrew/bin:/opt/me/.local/bin:/usr/bin&x"
+	for _, body := range Files("darwin", s, "/h") {
+		for _, want := range []string{
+			"<key>PATH</key>\n\t\t<string>/opt/homebrew/bin:/opt/me/.local/bin:/usr/bin&amp;x</string>",
+			"<string>run</string>\n\t\t<string>--service</string>",
+			"<key>ThrottleInterval</key>\n\t<integer>30</integer>",
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("plist 缺少 %q\n%s", want, body)
+			}
+		}
+	}
+}
+
+func TestPlist沒有PATH就不寫(t *testing.T) {
+	for _, body := range Files("darwin", spec("/c"), "/h") {
+		if strings.Contains(body, "<key>PATH</key>") {
+			t.Errorf("Path 空時不該寫 PATH:\n%s", body)
+		}
+	}
+}
+
+func TestUnit帶PATH與服務旗標與重啟設定(t *testing.T) {
+	s := spec("/c")
+	s.Path = `/opt/50%/bin:/opt/me/$HOME/bin:/x"y\z`
+	for _, body := range Files("linux", s, "/h") {
+		for _, want := range []string{
+			`Environment="PATH=/opt/50%%/bin:/opt/me/$HOME/bin:/x\"y\\z"`,
+			`ExecStart="/opt/my apps/office" run --service` + "\n",
+			"RestartSec=10\n",
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("unit 缺少 %q\n%s", want, body)
+			}
+		}
+		unitPart := body[:strings.Index(body, "[Service]")]
+		if !strings.Contains(unitPart, "StartLimitIntervalSec=0\n") {
+			t.Errorf("[Unit] 段應有 StartLimitIntervalSec=0\n%s", body)
 		}
 	}
 }

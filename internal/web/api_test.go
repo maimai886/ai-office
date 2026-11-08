@@ -368,8 +368,17 @@ func TestServiceAPI(t *testing.T) {
 	if rec.Code != 200 || st["installed"] != true || st["running"] != true {
 		t.Fatalf("%s", rec.Body.String())
 	}
-	if rec := r.do(t, "POST", "/api/service/uninstall", ""); rec.Code != 200 || r.svc.installed {
+	if st["hint"] != "如果現在有 office run 在跑，關掉它，背景服務就會接手" {
+		t.Errorf("安裝後應附提示: %s", rec.Body.String())
+	}
+	rec = r.do(t, "POST", "/api/service/uninstall", "")
+	if rec.Code != 200 || r.svc.installed {
 		t.Fatal(rec.Body.String())
+	}
+	var un map[string]any
+	decode(t, rec, &un)
+	if _, ok := un["hint"]; ok {
+		t.Errorf("移除不需要提示: %s", rec.Body.String())
 	}
 	wantErr(t, r.do(t, "GET", "/api/service/install", ""), 405)
 }

@@ -18,8 +18,11 @@ func serviceSpec(co *company.Company) (service.Spec, error) {
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
 	}
-	return service.Spec{Exe: exe, Company: co.Dir, LogFile: filepath.Join(co.Log(), "service.log")}, nil
+	return service.Spec{Exe: exe, Company: co.Dir, LogFile: filepath.Join(co.Log(), "service.log"), Path: os.Getenv("PATH")}, nil
 }
+
+// serviceInstall 測試時換成假的，不真的安裝服務。
+var serviceInstall = service.Install
 
 func cmdService(c *ctx, co *company.Company, args []string) error {
 	if len(args) == 0 {
@@ -31,10 +34,11 @@ func cmdService(c *ctx, co *company.Company, args []string) error {
 	}
 	switch args[0] {
 	case "install":
-		if err := service.Install(spec); err != nil {
+		if err := serviceInstall(spec); err != nil {
 			return err
 		}
 		c.printf("背景服務已安裝並啟動，登入後會自動執行。紀錄：%s\n", spec.LogFile)
+		c.printf("%s。\n", service.InstalledHint)
 		if runtime.GOOS == "linux" {
 			c.printf("想在沒登入時也執行，請另外執行：loginctl enable-linger $USER\n")
 		}
