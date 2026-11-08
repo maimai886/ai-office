@@ -119,22 +119,28 @@ func (r *Runner) Recover() error {
 	return nil
 }
 
+// tickLoadedHook 測試用，在 Tick 讀完任務清單後呼叫。
+var tickLoadedHook func(r *Runner)
+
 // Tick 掃一次任務清單，把可以開始的任務指派，不等它們完成。
 func (r *Runner) Tick(ctx context.Context) error {
+	// 讀設定和任務清單都要在鎖裡，不然 finish 剛存的結果會被這份舊清單蓋掉
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if err := r.C.Reload(); err != nil {
 		return err
 	}
 	cfg := r.C.Cfg
 	tasks, _ := board.LoadAll(r.C.Board())
+	if tickLoadedHook != nil {
+		tickLoadedHook(r)
+	}
 	priority := map[string]int{}
 	for _, p := range cfg.Projects {
 		if p.Priority == "high" {
 			priority[p.Name] = 1
 		}
 	}
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	// 使用者用指令取消或改掉的任務：停掉正在做的成員
 	for id, cancel := range r.cancels {
 		if t := board.Find(tasks, id); t == nil || t.Status != board.Doing {

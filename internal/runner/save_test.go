@@ -74,3 +74,21 @@ func TestTick跳過還在跑的待派任務(t *testing.T) {
 		t.Errorf("不該又啟動 AI: %+v", calls)
 	}
 }
+
+// Tick 讀任務清單時要已經拿著鎖，不然 finish 剛存的結果會被舊清單蓋掉。
+func TestTick讀清單時已拿著鎖(t *testing.T) {
+	e := setup(t)
+	held := false
+	tickLoadedHook = func(r *Runner) {
+		if r.mu.TryLock() {
+			r.mu.Unlock()
+		} else {
+			held = true
+		}
+	}
+	defer func() { tickLoadedHook = nil }()
+	e.r.Tick(context.Background())
+	if !held {
+		t.Error("讀任務清單時應該已經拿著鎖")
+	}
+}
