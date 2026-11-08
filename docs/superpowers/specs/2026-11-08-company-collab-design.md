@@ -197,7 +197,22 @@ changed: src/login.ts, src/login.test.ts
   - 設定 `prevent_sleep: true`（預設開）。
 - `office doctor` 新增檢查：服務有沒有裝、有沒有在跑；Telegram token 有沒有效；防睡眠有沒有生效。
 
-## 8. 錯誤處理
+## 8. 網頁設定（每個步驟各自做好自己的網頁部分）
+
+原則：**能用指令改的設定，網頁都能改**。老闆不用碰終端機或 `office.json`。
+
+- **設定面板**：網頁右上角加「設定」按鈕，打開後是一個表單。表單由後端 `config.Settings` 清單自動產生：有選項的顯示下拉，數字顯示數字框，旁邊顯示中文說明。
+  - 新增 API `GET /api/settings`，回傳每個項目的 `key`、`label`、`choices`、`value`。`POST /api/settings` 沿用現有的。
+  - 這次新增的設定都登記進 `config.Settings`：`chat_thread_max`、`chat_daily_max`、`ask_max`、`log_days`、`telegram_daily`、`prevent_sleep`。
+  - 以後新增設定只要登記進清單，網頁自動出現。
+- **定時任務頁**：列出所有排程，下一次執行時間、上次開的任務、狀態。可以新增（專案、角色用下拉選；時間除了 cron，也提供「每天／每週幾／每小時」的簡易選法，自動轉成 cron）、暫停、恢復、刪除、馬上跑一次。API：`GET/POST /api/schedules`、`POST /api/schedules/<id>/<動作>`。
+- **Telegram 設定**：設定面板裡一區。貼上 token → 按「驗證」 → 畫面顯示「請用手機傳 /start 給 @機器人名稱」 → 綁定成功後顯示帳號名稱。另外有「解除綁定」和「傳一則測試訊息」按鈕。token 送出後網頁只顯示末 4 碼。API：`POST /api/telegram/setup`、`GET /api/telegram/status`、`POST /api/telegram/test`、`POST /api/telegram/unbind`。
+- **背景服務**：設定面板裡一區，顯示「已安裝／執行中」，有安裝、移除按鈕，結果跟 `office service` 指令相同。
+- **聊天室**：網頁側欄加「聊天」分頁，可以看、可以發言、可以 @ 員工。
+- **工作日誌**：見第 4 節，點員工或任務就看得到。
+- **安全**：所有會修改設定的 API 沿用現有的同源檢查（`sameOrigin`）；網頁只聽 127.0.0.1，不開到外網。
+
+## 9. 錯誤處理
 
 | 狀況 | 處理 |
 |---|---|
@@ -208,7 +223,7 @@ changed: src/login.ts, src/login.test.ts
 | Telegram token 失效 | 停止輪詢，聊天室寫系統訊息，`doctor` 顯示 ✗ |
 | 接續對話失敗 | 見 3.3，退回完整重跑一次 |
 
-## 9. 測試
+## 10. 測試
 
 - 全部用 Go 寫的假引擎，不花 AI 額度。假引擎依環境變數照劇本輸出：回報、聊天回覆、發問、接續。
 - 各套件單元測試：`chat`（寫入、讀取、thread 計數、壞行）、`schedule`（cron 解析、下一次時間、錯過、跳過）、`report`（ASK 區塊）、`handoff`（asking → waiting → 回待派、超過上限轉老闆）。
@@ -218,6 +233,7 @@ changed: src/login.ts, src/login.test.ts
   3. 定時任務到點開任務；上一次沒做完時跳過。
   4. 日誌檔案存在、`office log T…` 列出整條鏈。
 - Telegram：用 `httptest` 假裝 Telegram API，測綁定、推送、回覆對應任務、陌生人被忽略、斷線重試。
+- 網頁：`GET /api/settings` 列出所有登記項目；改值後寫回 `office.json`；定時任務 API 新增、暫停、刪除；Telegram API 用假伺服器測綁定流程；跨來源請求被拒。
 - 背景服務：測試只驗證產生的 plist、unit、schtasks 參數內容，不真的安裝。
 - 三平台 GitHub Actions 全過才算完成。
 - 實機驗收：Mac 上用 Claude 跑情境 1，Telegram 收得到通知並能回覆，結果寫進 `docs/e2e.md`。
