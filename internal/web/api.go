@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/maimai886/ai-office/internal/company"
@@ -44,7 +45,8 @@ func jsonErr(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
 }
 
-// originOK 擋掉其他網站：Origin 只能是本機，瀏覽器標的來源也不能是別的網站。
+// originOK 擋掉其他網站：Origin 只能是本機、而且埠號要和這個伺服器相同，
+// 本機別的埠上的網頁也算別的網站。瀏覽器標的來源也不能是別的網站。
 func originOK(r *http.Request) bool {
 	switch r.Header.Get("Sec-Fetch-Site") {
 	case "", "same-origin", "none":
@@ -52,7 +54,23 @@ func originOK(r *http.Request) bool {
 		return false
 	}
 	o := r.Header.Get("Origin")
-	return o == "" || strings.HasPrefix(o, "http://127.0.0.1:") || strings.HasPrefix(o, "http://localhost:")
+	if o == "" {
+		return true
+	}
+	u, err := url.Parse(o)
+	if err != nil || u.Scheme != "http" || u.Path != "" {
+		return false
+	}
+	switch u.Hostname() {
+	case "127.0.0.1", "localhost", "::1":
+	default:
+		return false
+	}
+	_, port, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		port = ""
+	}
+	return u.Port() == port
 }
 
 // sameOrigin 只接受本機網頁送來的 JSON POST，擋掉其他網站偷送表單。

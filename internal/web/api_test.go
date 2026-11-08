@@ -417,3 +417,16 @@ func Test網址不是本機一律403(t *testing.T) {
 		}
 	}
 }
+
+// 本機別的埠（例如開發用的 5173）上的網頁也算別的網站，不能送 POST 進來。
+func TestOrigin埠號要和伺服器相同(t *testing.T) {
+	r := newRig(t)
+	for _, o := range []string{"http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1", "http://[::1]:5173", "https://127.0.0.1:8790"} {
+		wantErr(t, r.do(t, "POST", "/api/chat", `{"text":"hi"}`, "Origin", o), 403)
+	}
+	for _, o := range []string{"http://127.0.0.1:8790", "http://localhost:8790", "http://[::1]:8790"} {
+		if rec := r.do(t, "POST", "/api/chat", `{"text":"hi"}`, "Origin", o); rec.Code == 403 {
+			t.Errorf("%s 要通過: %s", o, rec.Body.String())
+		}
+	}
+}
