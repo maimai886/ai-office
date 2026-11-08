@@ -109,6 +109,8 @@ office run
 
 畫面會印出派工和回報。辦公室網頁在 `http://127.0.0.1:8790`，可以看到每位員工在做什麼。不要網頁就加 `--no-web`，換埠號用 `--port`。
 
+網頁右上角的「設定」按鈕會打開設定抽屜，裡面有一般設定、定時任務、Telegram、背景服務四塊。側欄有「聊天」分頁，點員工或任務可以看工作日誌。後面每一節都會寫網頁上的對應位置。
+
 ## 7. 跟 CEO 講話
 
 再開一個終端機視窗，在公司資料夾開 AI 對話，這個對話就是 CEO：
@@ -117,6 +119,8 @@ office run
 cd ~/ai-company
 claude          # 或 codex、gemini
 ```
+
+也可以直接在網頁側欄的「聊天」分頁對員工講話，見第 10 節。
 
 直接講你要什麼：
 
@@ -150,9 +154,15 @@ office task approve T0011              # 直接通過，流程繼續
 
 或直接跟 CEO 說「T0011 用方案 A」。
 
+網頁上：側欄「待決策」分頁會列出等老闆的任務，在那裡可以回覆或通過。
+
 ## 10. 聊天室與發問
 
-員工之間的對話都在公司聊天室，你也可以直接加入：
+員工之間的對話都在公司聊天室，你也可以直接加入。
+
+網頁上：側欄的「聊天」分頁就是聊天室，在輸入框打字送出就是以老闆身分發言。
+
+指令版：
 
 ```bash
 office chat "@engineer 登入頁做到哪了"   # 以老闆身分發言，@代號 叫人
@@ -161,12 +171,58 @@ office chat --thread 20261108-0003       # 看同一串對話
 ```
 
 - 被 @ 到的員工會開一個「回覆聊天」任務，在下一輪排程時回覆，回覆裡再 @ 別人就會繼續傳下去。
-- 同一串對話最多來回 `chat_thread_max` 次（預設 5），一天最多 `chat_daily_max` 次，到了上限聊天室會出現系統訊息，等你再開口才繼續。老闆說的話不受單串上限限制。
+- 同一串對話最多來回 `chat_thread_max` 次，預設 5，一天最多 `chat_daily_max` 次，預設 30，到了上限聊天室會出現系統訊息，等你再開口才繼續。老闆說的話不受單串上限限制。
 - 員工做事做到一半不確定時可以發問。任務會變成「等回答」，被問的人收到問題任務，答完後原來的員工接著做。`office status` 的「目前作業」會顯示「工程師 等 設計師 回答」。
-- 同一個任務最多發問 3 次，問題沒人答出來就轉成「等老闆」。
+- 同一個任務最多發問 `ask_max` 次，預設 3，問題沒人答出來就轉成「等老闆」。
 - 接續原本的對話靠引擎設定的 `session_args` 和 `resume_args`。這兩項是附加在一般指令後面的參數，不是完整指令，`{session}` 會換成對話代號。接續失敗時任務會自動用完整交代重新開始。
 
-## 11. 員工
+## 11. 工作日誌
+
+網頁上：在辦公室裡點一位員工，側欄會出現「工作日誌」，列出他最近 7 天的執行。點一個任務或有任務在跑的專案，看到的是這個任務整條交接鏈。點其中一筆會打開完整內容。
+
+每次員工做事，完整過程都會存成一個檔：`log/runs/2026-11-08/T0012-engineer-1.md`。檔名最後的數字是這個任務這位員工的第幾次執行，重啟排程器也不會覆蓋舊的。
+
+檔案分三塊：最上面是檔頭（任務、專案、角色、AI、對話代號、種類、開始與結束時間、結果、改了哪些檔），接著是「交代」（接續做的那次叫「接續內容」），最後是「完整輸出」。
+
+指令版：
+
+```bash
+office log                          # 今天全公司，一行一次執行
+office log engineer                 # 工程師最近 7 天
+office log T0012                    # 這個任務整條交接鏈，含問答和相關聊天，依時間排
+office log --date 2026-11-07        # 指定日期
+office log --full T0012-engineer-1.md   # 印出完整內容
+```
+
+一行長這樣：`09:00–09:14 T0012 工程師（claude）完成 改了 2 個檔`，後面接檔名，方便複製給 `--full`。
+
+- `--full` 可以給檔名，也可以給路徑，但路徑必須在 `log/runs` 底下。
+- 保留天數由 `log_days` 決定（預設 30）。`office run` 啟動時，以及之後每天過了 00:05，會刪掉超過天數的日誌和聊天紀錄。想留久一點：`office config set log_days 90`。
+
+## 12. 定時任務
+
+固定時間要做的事，設一次就會自動開任務。時間用五欄 cron：分 時 日 月 週。
+
+網頁上：右上角「設定」按鈕，抽屜裡的「定時任務」可以新增、暫停、恢復、馬上執行和刪除。
+
+指令版：
+
+```bash
+office schedule add --cron "0 9 * * 1-5" --project shop --role researcher --title "查競品" --body "看對手本週價格" --then reviewer
+office schedule list               # S001  週一到週五 09:00  shop  研究員  查競品  下次 11/09 09:00
+office schedule pause S001         # 暫停，列表會標 [暫停]
+office schedule resume S001        # 恢復，暫停期間的不補跑
+office schedule run S001           # 馬上開一個任務，不影響原本的時間表
+office schedule remove S001
+```
+
+- 寫法：`*` 每個、`5` 數字、`1,3` 多個、`1-5` 範圍、`*/15` 每隔幾分鐘。週日寫 0 或 7。
+- 要開著 `office run` 才會到點開任務，時間是電腦的本地時區。
+- 排程器沒開的時間錯過了不補跑，啟動時聊天室會寫「錯過 N 次」。
+- 上一次開的任務還沒結束，這次會跳過，聊天室會寫「上次還沒做完，這次跳過」。
+- 也可以直接跟 CEO 說，它會幫你設定。
+
+## 13. 員工
 
 一開始只有 CEO。要新員工時，跟 CEO 說要什麼樣的人，或自己加：
 
@@ -183,7 +239,7 @@ office role remove writer             # 移除（角色檔移到 roles/retired/�
 
 `role add` 會先開一個職務研究任務，職務研究員調查這個職務實際怎麼做事，寫好角色檔；範本庫有的角色會拿範本當參考。`hiring` 是 `ask` 時要你 `role approve` 才加入，是 `auto` 時研究完直接加入。
 
-## 12. 手動開任務（不經過 CEO）
+## 14. 手動開任務，不經過 CEO
 
 ```bash
 office task add --project shop --role engineer --then reviewer,boss \
@@ -205,78 +261,18 @@ office workflow save my-flow --title "寫完先審再給我" --steps engineer,re
 office workflow list
 ```
 
-## 13. 其他常用指令
-
-| 指令 | 做什麼 |
-|---|---|
-| `office task list [--project shop] [--status todo] [--all]` | 列任務 |
-| `office task cancel T0007` | 取消（正在跑的會停掉） |
-| `office task retry T0007` | 失敗或卡住的任務重跑 |
-| `office project remove shop` | 取消登記（不刪專案檔案） |
-| `office config get` | 看所有設定 |
-| `office config set max_parallel 3` | 改設定 |
-| `office log` | 查工作日誌，見「工作日誌」 |
-| `office doctor` | 檢查設定、AI 工具、專案資料夾是否都正常 |
-
-可以改的設定：
-
-| 設定 | 預設 | 意思 |
-|---|---|---|
-| `max_parallel` | 2 | 同時最多幾個員工在跑 |
-| `hiring` | ask | 加新員工前要不要先問你；`auto` 直接加 |
-| `default_engine` | claude | 員工預設用哪家 AI |
-| `max_rounds` | 3 | 檢查沒過最多退回幾輪，超過就等老闆 |
-| `task_timeout_minutes` | 30 | 單一任務最多跑多久 |
-| `project_mode` | serial | 同專案任務一個一個跑；`parallel` 讓只讀角色可以同時跑 |
-
-## 工作日誌
-
-每次員工做事，完整過程都會存成一個檔：`log/runs/2026-11-08/T0012-engineer-1.md`。檔名最後的數字是這個任務這位員工的第幾次執行，重啟排程器也不會覆蓋舊的。
-
-檔案分三塊：最上面是檔頭（任務、專案、角色、AI、對話代號、種類、開始與結束時間、結果、改了哪些檔），接著是「交代」（接續做的那次叫「接續內容」），最後是「完整輸出」。
-
-```bash
-office log                          # 今天全公司，一行一次執行
-office log engineer                 # 工程師最近 7 天
-office log T0012                    # 這個任務整條交接鏈，含問答和相關聊天，依時間排
-office log --date 2026-11-07        # 指定日期
-office log --full T0012-engineer-1.md   # 印出完整內容
-```
-
-一行長這樣：`09:00–09:14 T0012 工程師（claude）完成 改了 2 個檔`，後面接檔名，方便複製給 `--full`。
-
-- `--full` 可以給檔名，也可以給路徑，但路徑必須在 `log/runs` 底下。
-- 保留天數由 `log_days` 決定（預設 30）。`office run` 啟動時，以及之後每天過了 00:05，會刪掉超過天數的日誌和聊天紀錄。想留久一點：`office config set log_days 90`。
-
-## 定時任務
-
-固定時間要做的事，設一次就會自動開任務。時間用五欄 cron：分 時 日 月 週。
-
-```bash
-office schedule add --cron "0 9 * * 1-5" --project shop --role researcher --title "查競品" --body "看對手本週價格" --then reviewer
-office schedule list               # S001  週一到週五 09:00  shop  研究員  查競品  下次 11/09 09:00
-office schedule pause S001         # 暫停，列表會標 [暫停]
-office schedule resume S001        # 恢復，暫停期間的不補跑
-office schedule run S001           # 馬上開一個任務，不影響原本的時間表
-office schedule remove S001
-```
-
-- 寫法：`*` 每個、`5` 數字、`1,3` 多個、`1-5` 範圍、`*/15` 每隔幾分鐘。週日寫 0 或 7。
-- 要開著 `office run` 才會到點開任務，時間是電腦的本地時區。
-- 排程器沒開的時間錯過了不補跑，啟動時聊天室會寫「錯過 N 次」。
-- 上一次開的任務還沒結束，這次會跳過，聊天室會寫「上次還沒做完，這次跳過」。
-- 也可以直接跟 CEO 說，它會幫你設定。
-
-## Telegram
+## 15. Telegram
 
 用手機看進度、回覆等老闆的任務、在聊天室發言。
 
-**第一次設定**
+網頁上：右上角「設定」按鈕，抽屜裡的「Telegram」可以貼 token、驗證、看綁定狀態、改通知模式、送測試訊息和解除綁定。網頁就是由 `office run` 提供的，所以在網頁上設定不需要先停掉它。
+
+**第一次設定，指令版**
 
 1. 在 Telegram 搜尋 `@BotFather`，傳 `/newbot`。
 2. 依指示取名字，帳號名稱要以 `bot` 結尾，例如 `my_office_bot`。
 3. BotFather 會給一串 token，長得像 `123456789:ABC-DEF...`，複製下來。
-4. 設定前先停掉 office run，在它的視窗按 Ctrl-C。
+4. 用指令設定前先停掉 `office run`，在它的視窗按 Ctrl-C。
 5. 電腦上執行 `office telegram setup`，貼上 token。
 6. 畫面出現「請用手機傳 /start 給 @你的機器人」後，5 分鐘內在手機上找到它傳 `/start`。要私訊機器人，不要在群組裡傳 /start，群組裡的 /start 不會被接受。
 7. 手機收到「已綁定」就完成。之後開著 `office run`，機器人就會一起運作。
@@ -312,11 +308,15 @@ office telegram unbind    # 解除手機綁定，token 保留；重新綁定再�
 
 token 失效時機器人會停下來，聊天室會出現「Telegram token 失效，請重新設定」，請重新執行 `office telegram setup`。網路斷線會自動重試，間隔從 2 秒逐步拉長到最多 60 秒，不用處理。
 
-## 背景服務
+## 16. 背景服務
 
-想讓 office run 開機（登入）後自動執行，裝成背景服務：
+想讓 `office run` 在登入後自動執行，裝成背景服務。
 
-```
+網頁上：右上角「設定」按鈕，抽屜裡的「背景服務」可以安裝、看狀態和移除。
+
+指令版：
+
+```bash
 office service install     安裝並立刻啟動
 office service status      看有沒有在跑
 office service uninstall   停止並移除
@@ -328,16 +328,52 @@ office service uninstall   停止並移除
 - 服務的輸出都在 `log/service.log`。
 - `office doctor` 會顯示服務有沒有安裝、有沒有在跑。
 
-**防睡眠（prevent_sleep）**
+**防睡眠**
 
-預設開啟。`office run` 只在有任務正在執行，或 Telegram 已綁定時擋住電腦睡眠，兩者都沒有就放開。macOS 用 caffeinate，Linux 用 systemd-inhibit（沒安裝會警告一次），Windows 用系統的執行狀態設定。不想擋就執行 `office config set prevent_sleep false`。
+設定項目是 `prevent_sleep`，網頁上在「一般設定」。預設開啟。`office run` 只在有任務正在執行，或 Telegram 已綁定時擋住電腦睡眠，兩者都沒有就放開。macOS 用 caffeinate，Linux 用 systemd-inhibit，沒安裝會警告一次，Windows 用系統的執行狀態設定。不想擋就執行 `office config set prevent_sleep false`。
 
-## 14. 停止與移除
+## 17. 其他常用指令
+
+| 指令 | 做什麼 |
+|---|---|
+| `office task list [--project shop] [--status todo] [--all]` | 列任務 |
+| `office task cancel T0007` | 取消（正在跑的會停掉） |
+| `office task retry T0007` | 失敗或卡住的任務重跑 |
+| `office project remove shop` | 取消登記（不刪專案檔案） |
+| `office config get` | 看所有設定 |
+| `office config set max_parallel 3` | 改設定 |
+| `office chat "@engineer 進度如何"` | 在聊天室以老闆身分發言，見第 10 節 |
+| `office chat --tail 20` | 看聊天室最近 20 則 |
+| `office log [角色代號或 T編號]` | 查工作日誌，見第 11 節 |
+| `office schedule list` | 列定時任務，另有 add、pause、resume、remove、run，見第 12 節 |
+| `office telegram status` | 看 Telegram 綁定狀態，另有 setup、test、unbind，見第 15 節 |
+| `office service status` | 看背景服務有沒有在跑，另有 install、uninstall，見第 16 節 |
+| `office doctor` | 檢查設定、AI 工具、專案資料夾是否都正常 |
+
+可以改的設定，網頁上在「設定」按鈕裡的「一般設定」，用 `office config get` 看完整清單：
+
+| 設定 | 預設 | 意思 |
+|---|---|---|
+| `max_parallel` | 2 | 同時最多幾個員工在跑 |
+| `hiring` | ask | 加新員工前要不要先問你；`auto` 直接加 |
+| `default_engine` | claude | 員工預設用哪家 AI |
+| `max_rounds` | 3 | 檢查沒過最多退回幾輪，超過就等老闆 |
+| `task_timeout_minutes` | 30 | 單一任務最多跑多久 |
+| `project_mode` | serial | 同專案任務一個一個跑；`parallel` 讓只讀角色可以同時跑 |
+| `chat_thread_max` | 5 | 同一串聊天最多來回幾次 |
+| `chat_daily_max` | 30 | 聊天室每天最多觸發幾次成員回覆 |
+| `ask_max` | 3 | 一個任務最多向同事發問幾次 |
+| `log_days` | 30 | 日誌與聊天紀錄保留天數 |
+| `telegram_daily` | 09:00 | 每日日報時間，空字串代表不送 |
+| `telegram_notify` | important | `all` 全部推送，`mute` 不通知 |
+| `prevent_sleep` | true | 執行期間是否阻止電腦睡眠 |
+
+## 18. 停止與移除
 
 - 停止：在 `office run` 的視窗按 Ctrl-C。正在跑的員工會被停掉，任務回到待派。
 - 移除：刪掉 `office` 執行檔。公司資料夾是你的資料，要不要刪自己決定。AI Office 不改動任何 AI 工具的全域設定。
 
-## 15. 常見問題
+## 19. 常見問題
 
 | 問題 | 解法 |
 |---|---|

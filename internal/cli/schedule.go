@@ -48,7 +48,7 @@ func cmdSchedule(c *ctx, co *company.Company, args []string) error {
 	case "remove":
 		c.printf("已移除 %s：%s\n", s.ID, s.Title)
 	case "run":
-		c.printf("已建立 %s：%s（%s）\n", t.ID, t.Title, s.ID)
+		c.printf("已建立 %s：%s，來自定時任務 %s\n", t.ID, t.Title, s.ID)
 	}
 	return nil
 }
@@ -85,7 +85,7 @@ func ScheduleText(co *company.Company) string {
 
 func scheduleText(co *company.Company, list []*schedule.Schedule, nowMin time.Time) string {
 	if len(list) == 0 {
-		return "（還沒有定時任務；用 office schedule add 新增）"
+		return "還沒有定時任務，用 office schedule add 新增"
 	}
 	var lines []string
 	for _, s := range list {

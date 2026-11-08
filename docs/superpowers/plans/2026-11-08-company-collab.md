@@ -63,7 +63,7 @@
 **Interfaces:**
 - Produces: `company.processAlive(pid int) bool`、`cli.stopSignals() []os.Signal`、`engine.setGroup(cmd *exec.Cmd)` 與 `cmd.Cancel` 在兩平台都可用
 
-- [ ] **Step 1: 寫失敗測試**
+- [x] **Step 1: 寫失敗測試**
 
 ```go
 // internal/company/alive_test.go
@@ -81,9 +81,9 @@ func TestProcessAlive(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 跑測試看到失敗**：`go test ./internal/company -run TestProcessAlive`，預期 `undefined: processAlive`。
+- [x] **Step 2: 跑測試看到失敗**：`go test ./internal/company -run TestProcessAlive`，預期 `undefined: processAlive`。
 
-- [ ] **Step 3: 實作**
+- [x] **Step 3: 實作**
 
 ```go
 // internal/company/alive_unix.go
@@ -179,9 +179,9 @@ func afterStart(cmd *exec.Cmd) {
 
 `go get golang.org/x/sys@latest` 並 `go mod tidy`。
 
-- [ ] **Step 4: 驗證**：`go test ./...` 全過；`GOOS=windows GOARCH=amd64 go build ./...` 與 `GOOS=windows GOARCH=arm64 go build ./...` 成功；`GOOS=linux go build ./...` 成功。
+- [x] **Step 4: 驗證**：`go test ./...` 全過；`GOOS=windows GOARCH=amd64 go build ./...` 與 `GOOS=windows GOARCH=arm64 go build ./...` 成功；`GOOS=linux go build ./...` 成功。
 
-- [ ] **Step 5: Commit**：`git add -A && git commit -m "feat: Windows 也能編譯：程序控制、鎖檔檢查、停止訊號分平台"`
+- [x] **Step 5: Commit**：`git add -A && git commit -m "feat: Windows 也能編譯：程序控制、鎖檔檢查、停止訊號分平台"`
 
 ### Task 2: Go 寫的假引擎與 Windows 的 prompt 傳法
 
@@ -194,8 +194,8 @@ func afterStart(cmd *exec.Cmd) {
 - Produces: `testutil.FakeEngine(t *testing.T) string` 回傳編好的假引擎執行檔路徑（每個測試程序只編一次，用 `sync.Once`，放在 `os.MkdirTemp`）。
 - 假引擎劇本：讀環境變數 `FAKE_DIR`。從 stdin 讀 prompt，找出 prompt 裡第一個 `# 這次的任務 T0001` 或 `# 聊天` 的編號當 key，讀 `$FAKE_DIR/<key>.out`（有 `<key>.<第幾次>.out` 優先）原樣印出；找不到就印一個 `result: done` 的回報。每次呼叫把收到的 argv 與 prompt 追加寫到 `$FAKE_DIR/calls.log`，測試用來驗證有沒有帶 `--resume`。環境變數 `FAKE_SLEEP=秒數` 時先睡，測逾時。
 
-- [ ] **Step 1**：先讀 `testdata/fake-engine.sh`，把它所有行為照搬到 `testdata/fakeengine/main.go`（上面描述是最低要求，不能少原本已有的行為）。
-- [ ] **Step 2**：寫 `internal/testutil/fakeengine.go`：
+- [x] **Step 1**：先讀 `testdata/fake-engine.sh`，把它所有行為照搬到 `testdata/fakeengine/main.go`（上面描述是最低要求，不能少原本已有的行為）。
+- [x] **Step 2**：寫 `internal/testutil/fakeengine.go`：
 
 ```go
 package testutil
@@ -225,9 +225,9 @@ type buildFail struct{ out string }
 func (b *buildFail) Error() string { return "編譯假引擎失敗：" + b.out }
 ```
 
-- [ ] **Step 3**：把所有測試裡的 `fake-engine.sh` 換成 `testutil.FakeEngine(t)`，`PromptVia: "stdin"`。engine 測試裡用 `/bin/sh -c` 的案例改成呼叫假引擎（arg 送法：假引擎在沒有 stdin 時讀 `os.Args[1]`）。刪掉 `testdata/fake-engine.sh`。
-- [ ] **Step 4**：`DefaultEngines()` 在 `runtime.GOOS == "windows"` 時，gemini 改成 `Edit: ["gemini","--approval-mode","auto_edit"]`、`Readonly: ["gemini","--approval-mode","plan"]`、`PromptVia: "stdin"`；cursor 維持 arg。`doctor.go` 在 Windows 上對 `PromptVia == "arg"` 的引擎印 `⚠ <名稱> 在 Windows 用命令列傳 prompt，超過 8000 字會失敗，建議改用其他 AI`。加一個測試 `TestDefaultEnginesWindowsStdin`，用 `if runtime.GOOS != "windows" { t.Skip() }`。
-- [ ] **Step 5**：`go test ./...` 全過 → commit `test: 假引擎改用 Go 寫，三個平台都能跑測試`。
+- [x] **Step 3**：把所有測試裡的 `fake-engine.sh` 換成 `testutil.FakeEngine(t)`，`PromptVia: "stdin"`。engine 測試裡用 `/bin/sh -c` 的案例改成呼叫假引擎（arg 送法：假引擎在沒有 stdin 時讀 `os.Args[1]`）。刪掉 `testdata/fake-engine.sh`。
+- [x] **Step 4**：`DefaultEngines()` 在 `runtime.GOOS == "windows"` 時，gemini 改成 `Edit: ["gemini","--approval-mode","auto_edit"]`、`Readonly: ["gemini","--approval-mode","plan"]`、`PromptVia: "stdin"`；cursor 維持 arg。`doctor.go` 在 Windows 上對 `PromptVia == "arg"` 的引擎印 `⚠ <名稱> 在 Windows 用命令列傳 prompt，超過 8000 字會失敗，建議改用其他 AI`。加一個測試 `TestDefaultEnginesWindowsStdin`，用 `if runtime.GOOS != "windows" { t.Skip() }`。
+- [x] **Step 5**：`go test ./...` 全過 → commit `test: 假引擎改用 Go 寫，三個平台都能跑測試`。
 
 ### Task 3: Windows 安裝、發布、三平台 CI
 
@@ -235,8 +235,8 @@ func (b *buildFail) Error() string { return "編譯假引擎失敗：" + b.out }
 - Create: `install.ps1`、`.github/workflows/test.yml`
 - Modify: `.goreleaser.yaml`、`README.md`、`docs/manual.md`（安裝段落）
 
-- [ ] **Step 1**：`.goreleaser.yaml` 的 `goos` 加 `windows`；`archives` 加 `format_overrides: [{goos: windows, formats: [zip]}]`。
-- [ ] **Step 2**：`install.ps1`：
+- [x] **Step 1**：`.goreleaser.yaml` 的 `goos` 加 `windows`；`archives` 加 `format_overrides: [{goos: windows, formats: [zip]}]`。
+- [x] **Step 2**：`install.ps1`：
 
 ```powershell
 # 安裝 AI Office 的 office 指令（Windows）。
@@ -261,7 +261,7 @@ if (($Path -split ";") -notcontains $Dir) {
 & "$Dir\office.exe" --version
 ```
 
-- [ ] **Step 3**：`.github/workflows/test.yml`：
+- [x] **Step 3**：`.github/workflows/test.yml`：
 
 ```yaml
 name: test
@@ -282,8 +282,8 @@ jobs:
       - run: go test ./...
 ```
 
-- [ ] **Step 4**：README 與 manual 的安裝段落加 Windows：`irm https://raw.githubusercontent.com/maimai886/ai-office/main/install.ps1 | iex`。manual「需要什麼」改成 macOS、Linux 或 Windows 10 以上。
-- [ ] **Step 5**：本機驗證四個 GOOS/GOARCH 加 windows/amd64、windows/arm64 都能 `go build`；`opensource_test` 要把 `.ps1`、`.yml` 加進掃描副檔名 → commit `feat: 支援 Windows 安裝與發布，三平台自動測試`。
+- [x] **Step 4**：README 與 manual 的安裝段落加 Windows：`irm https://raw.githubusercontent.com/maimai886/ai-office/main/install.ps1 | iex`。manual「需要什麼」改成 macOS、Linux 或 Windows 10 以上。
+- [x] **Step 5**：本機驗證四個 GOOS/GOARCH 加 windows/amd64、windows/arm64 都能 `go build`；`opensource_test` 要把 `.ps1`、`.yml` 加進掃描副檔名 → commit `feat: 支援 Windows 安裝與發布，三平台自動測試`。
 
 ---
 
@@ -333,16 +333,16 @@ func Prune(dir string, days int, now time.Time) error
 - 寫入用 package 層級的 `sync.Mutex`；檔名 `YYYY-MM-DD.jsonl`；ID 流水號是當天檔案行數加 1，4 位數。壞行跳過。
 - `@` 規則：`@` 後面接 `[a-z0-9-]+`，前一個字元不是英數字（避免 email）。
 
-- [ ] **Step 1: 寫失敗測試**（`chat_test.go`）至少涵蓋：
+- [x] **Step 1: 寫失敗測試**（`chat_test.go`）至少涵蓋：
   - Append 三則：ID 依序是 `20261108-0001..0003`；第三則 `ReplyTo` 第二則時 `Thread` 等於第二則的 Thread。
   - Recent(2) 回傳最後兩則；跨天：前一天寫 2 則、今天 1 則，Recent(3) 三則依時間排序。
   - After("20261108-0001") 回傳後兩則。
   - 檔案中間插一行 `{壞掉`，Recent 照樣回傳其他訊息。
   - `Mentions("@designer 和 @ghost，a@b.com @designer", []string{"designer","engineer"})` → `["designer"]`。
   - Prune(30)：建立 40 天前的檔，被刪；昨天的檔留著。
-- [ ] **Step 2**：`go test ./internal/chat` 失敗。
-- [ ] **Step 3**：實作。
-- [ ] **Step 4**：通過 → commit `feat: 公司聊天室的儲存與 @ 解析`。
+- [x] **Step 2**：`go test ./internal/chat` 失敗。
+- [x] **Step 3**：實作。
+- [x] **Step 4**：通過 → commit `feat: 公司聊天室的儲存與 @ 解析`。
 
 ### Task 5: 任務欄位、回報格式、設定欄位
 
@@ -384,12 +384,12 @@ func (e Engine) CanResume() bool { return len(e.ResumeArgs) > 0 }
   - `config.Settings` 登記：`chat_thread_max`、`chat_daily_max`、`ask_max`、`log_days`（都用 `positive`）、`telegram_daily`（`HH:MM` 或空字串，格式錯回錯誤）、`telegram_notify`（Choices `important`、`all`、`mute`）、`prevent_sleep`（Choices `true`、`false`）。Label 用中文說明，寫清楚單位。
   - 給 `Setting` 加匯出的 `Get(c *Config) string`、`Kind() string` 方法：有 Choices 回 `choice`，用 `positive` 的回 `number`，其他回 `text`。實作方式：在 `Setting` 加一個 `kind string` 欄位，登記時填。
 
-- [ ] **Step 1: 失敗測試**：
+- [x] **Step 1: 失敗測試**：
   - board：含 `kind: question`、`chat_msg`、`session`、`asks: 2`、`ask_to: designer`、`status: waiting` 的任務檔往返一致；`StatusText["waiting"] == "等回答"`。
   - report：`result: asking` 加 `===ASK===\nto: designer\n按鈕顏色？` → `AskTo=="designer"`、`Question=="按鈕顏色？"`；`asking` 沒有 ASK 區塊 → `Result=="blocked"`；`ParseChat` 取最後一個區塊；沒有區塊回 false。
   - config：Default 的新預設值；舊格式 JSON（沒有 chat 欄位、claude 沒有 session_args）Load 後補齊；`Set("telegram_daily","25:00")` 報錯；`Set("prevent_sleep","false")` 後 `SleepPrevented()==false`；每個 Setting 的 `Kind()` 正確。
-- [ ] **Step 2–4**：失敗 → 實作 → `go test ./...` 通過。
-- [ ] **Step 5**：commit `feat: 任務與回報支援發問、聊天回覆，新增交流相關設定`。
+- [x] **Step 2–4**：失敗 → 實作 → `go test ./...` 通過。
+- [x] **Step 5**：commit `feat: 任務與回報支援發問、聊天回覆，新增交流相關設定`。
 
 ### Task 6: 交接邏輯處理發問
 
@@ -403,9 +403,9 @@ func (e Engine) CanResume() bool { return len(e.ResumeArgs) > 0 }
   - `t.Asks+1 > AskMax` → `Status: NeedsBoss`，`Summary: "已問了 N 題還沒解決：<問題>"`。
   - 否則 → `Status: Waiting`；`NewTasks` 一個問題任務：`Kind: question`、`Role: to`、`Project: t.Project`、`Parent: t.ID`、`Title: "回答 <t.Role> 的問題：<問題第一行，最多 30 字>"`、`Brief: 問題全文`、`CreatedBy: t.Role`、`Round: 1`；`Result` 新增欄位 `WaitFor bool` 設為 true，代表排程器要把新任務編號加進 `t.After`、`t.Asks++`、`t.AskTo = to`；`Discussion` 加 `"<t.Role> 問 <to>：<問題>"`。
 
-- [ ] **Step 1: 失敗測試**：三種情況各一個；外加「問題任務完成後，原任務的 After 全部完成 → 回到可派」用 `runner.afterDone` 的邏輯在 Task 7 測，這裡不測。
-- [ ] **Step 2–4**：失敗 → 實作 → 通過。
-- [ ] **Step 5**：commit `feat: 交接流程支援員工發問`。
+- [x] **Step 1: 失敗測試**：三種情況各一個；外加「問題任務完成後，原任務的 After 全部完成 → 回到可派」用 `runner.afterDone` 的邏輯在 Task 7 測，這裡不測。
+- [x] **Step 2–4**：失敗 → 實作 → 通過。
+- [x] **Step 5**：commit `feat: 交接流程支援員工發問`。
 
 ### Task 7: 調度器：發問、聊天派工、系統訊息、接續對話
 
@@ -440,7 +440,7 @@ func (e Engine) CanResume() bool { return len(e.ResumeArgs) > 0 }
   - `finish` 在 `Resumed` 而且沒有回報區塊時：不算失敗，討論區寫「接續失敗，重新開始」，清空 `t.Session`、`t.Status = Todo`（下次用完整 prompt 新對話）。
   - `chat-reply` 結束：`report.ParseChat(out)` 成功 → `Say(role, 文字, msg.ID, "", chat)`、任務 `Done`；失敗或逾時 → `Say("system", "<職稱>沒有回應", msg.ID, ...)`、任務 `Failed`。
 
-- [ ] **Step 1: 失敗測試**（`chat_test.go` 與 `runner_test.go`，全部用假引擎）：
+- [x] **Step 1: 失敗測試**（`chat_test.go` 與 `runner_test.go`，全部用假引擎）：
   1. 工程師任務第 1 次輸出 asking 問 designer → 狀態 waiting、開了問題任務、聊天室有 ask 訊息。
   2. 問題任務的假輸出回答「用品牌藍」→ 工程師任務回到 todo、討論區有「designer 回答：用品牌藍」、聊天室有 answer 訊息且 `ReplyTo` 是 ask 訊息。
   3. 工程師第 2 次執行：`calls.log` 這次的 argv 含 `--resume` 和第 1 次的 session 編號；prompt 含「用品牌藍」且不含完整交代。
@@ -451,11 +451,11 @@ func (e Engine) CanResume() bool { return len(e.ResumeArgs) > 0 }
   8. DailyMax=1：第二個不同 thread 被擋。
   9. 重啟（新 Runner）不會對同一則訊息重複開任務。
   10. 系統訊息：一個任務完整跑完，聊天室有「開始」與「完成」兩則 system。
-- [ ] **Step 2**：失敗。
-- [ ] **Step 3**：實作。`runner.go` 若超過 600 行，把聊天派工和發問處理都放到 `chat.go`、`ask.go`。
-- [ ] **Step 4**：`go test ./...` 通過。
+- [x] **Step 2**：失敗。
+- [x] **Step 3**：實作。`runner.go` 若超過 600 行，把聊天派工和發問處理都放到 `chat.go`、`ask.go`。
+- [x] **Step 4**：`go test ./...` 通過。
 - [ ] **Step 5（只在本機有 codex 時做）**：`codex exec --help` 看 resume 語法；確認後在 `DefaultEngines` 加 codex 的 `ResumeArgs`，並在 `docs/e2e.md` 記一行確認結果。沒有 codex 就跳過，在計畫勾選欄旁寫「未確認」。（未確認：本機沒有 codex，2026-11-08）
-- [ ] **Step 6**：commit `feat: 員工可以做事中發問、在聊天室互相 @，發問後接續原本的對話`。
+- [x] **Step 6**：commit `feat: 員工可以做事中發問、在聊天室互相 @，發問後接續原本的對話`。
 
 ### Task 8: `office chat` 指令、狀態顯示、CEO 說明
 
@@ -469,10 +469,10 @@ func (e Engine) CanResume() bool { return len(e.ResumeArgs) > 0 }
 - CEO 說明檔加一段「公司聊天室」：用 `office chat` 發言、用 `@代號` 叫人；員工問答會出現在聊天室。
 - manual 加「聊天室與發問」一節。
 
-- [ ] **Step 1**：cli 測試：`office chat "@engineer 你好"` 後 `chat.Recent` 有一則 from=boss；`--tail 1` 輸出含「你好」；waiting 任務的 status 輸出含「等」。
-- [ ] **Step 2**：e2e：照 spec 第 10 節情境 1、2 跑完整流程（`office run` 用 baseContext 取消）。
-- [ ] **Step 3–4**：失敗 → 實作 → 通過。
-- [ ] **Step 5**：commit `feat: office chat 指令與聊天室使用說明`。
+- [x] **Step 1**：cli 測試：`office chat "@engineer 你好"` 後 `chat.Recent` 有一則 from=boss；`--tail 1` 輸出含「你好」；waiting 任務的 status 輸出含「等」。
+- [x] **Step 2**：e2e：照 spec 第 10 節情境 1、2 跑完整流程（`office run` 用 baseContext 取消）。
+- [x] **Step 3–4**：失敗 → 實作 → 通過。
+- [x] **Step 5**：commit `feat: office chat 指令與聊天室使用說明`。
 
 ---
 
@@ -516,9 +516,9 @@ func Prune(runsDir string, days int, now time.Time) error
 - `office log`（今天全公司）、`office log <角色代號>`（最近 7 天）、`office log <T編號>`（整條鏈，含相關聊天：`chat.Thread` 找 `Task` 欄位相同的訊息，依時間合併）、`--date YYYY-MM-DD`、`--full <檔名或路徑>`。一行格式：`09:00–09:14 T0012 工程師（claude）完成 改了 2 個檔`。
 - `office run` 啟動時與每天 00:05 跑 `journal.Prune(LogDays)` 與 `chat.Prune(LogDays)`。
 
-- [ ] **Step 1: 失敗測試**：NewPath 同一天第二次回 `-2.md`；Begin/Finish 後 List 讀得到正確 Result 與 Changed；Chain 包含問題任務；Prune 刪 40 天前資料夾；cli `office log T0001` 輸出含兩位角色；runner 跑完一個任務後 `log/runs/<今天>/T0001-engineer-1.md` 存在且含完整輸出。
-- [ ] **Step 2–4**：失敗 → 實作 → 通過。
-- [ ] **Step 5**：commit `feat: 工作日誌：每次執行完整記錄，可依員工、任務、日期查詢`。
+- [x] **Step 1: 失敗測試**：NewPath 同一天第二次回 `-2.md`；Begin/Finish 後 List 讀得到正確 Result 與 Changed；Chain 包含問題任務；Prune 刪 40 天前資料夾；cli `office log T0001` 輸出含兩位角色；runner 跑完一個任務後 `log/runs/<今天>/T0001-engineer-1.md` 存在且含完整輸出。
+- [x] **Step 2–4**：失敗 → 實作 → 通過。
+- [x] **Step 5**：commit `feat: 工作日誌：每次執行完整記錄，可依員工、任務、日期查詢`。
 
 ---
 
@@ -567,7 +567,7 @@ func SkipMissed(list []*Schedule, now time.Time) map[string]int
 
 - 支援 `*`、`n`、`a-b`、`a,b`、`*/n`、`a-b/n`；週 0 與 7 都是週日；日與週同時有限制時，照標準 cron 用「或」。
 
-- [ ] **Step 1: 失敗測試**（table-driven）：
+- [x] **Step 1: 失敗測試**（table-driven）：
   - `0 9 * * 1-5` 從週五 09:00 的 Next 是下週一 09:00。
   - `*/15 * * * *` 從 10:07 的 Next 是 10:15。
   - `0 0 1 * 0` 符合每月 1 號或每週日。
@@ -577,8 +577,8 @@ func SkipMissed(list []*Schedule, now time.Time) map[string]int
   - Due：LastRun 08:00、cron 每小時、now 10:30 → 觸發；Paused 不觸發。
   - SkipMissed：LastRun 三天前、每天 9 點、now 今天 10:00 → 錯過 3 次、LastRun 變今天 09:00。
   - Load 不存在的檔回空清單；Save/Load 往返。
-- [ ] **Step 2–4**：失敗 → 實作 → 通過。
-- [ ] **Step 5**：commit `feat: 定時任務的 cron 解析與排程檔`。
+- [x] **Step 2–4**：失敗 → 實作 → 通過。
+- [x] **Step 5**：commit `feat: 定時任務的 cron 解析與排程檔`。
 
 ### Task 11: 排程接上調度器與 `office schedule`
 
@@ -591,9 +591,9 @@ func SkipMissed(list []*Schedule, now time.Time) map[string]int
 - Produces（cli）：`office schedule add --cron C --project P --role R --title T [--body|--body-file] [--then a,b]`（檢查 cron、專案、角色存在）、`list`（`S001  週一到週五 09:00  shop  研究員  查競品  下次 11/09 09:00  [暫停]`）、`pause ID`、`resume ID`、`remove ID`、`run ID`（立刻開一個任務，不改 LastRun）。
 - CEO 說明檔加一段定時任務用法；manual 加「定時任務」一節。
 
-- [ ] **Step 1: 失敗測試**：Runner 用假時鐘（`r.Now`）：09:00 到點開任務；任務沒完成時 10:00 再到點跳過；StartSchedules 錯過次數寫進聊天；cli add 不合法 cron 報錯、list 輸出含「下次」。
-- [ ] **Step 2–4**：失敗 → 實作 → 通過。
-- [ ] **Step 5**：commit `feat: 定時任務接上調度器，新增 office schedule 指令`。
+- [x] **Step 1: 失敗測試**：Runner 用假時鐘（`r.Now`）：09:00 到點開任務；任務沒完成時 10:00 再到點跳過；StartSchedules 錯過次數寫進聊天；cli add 不合法 cron 報錯、list 輸出含「下次」。
+- [x] **Step 2–4**：失敗 → 實作 → 通過。
+- [x] **Step 5**：commit `feat: 定時任務接上調度器，新增 office schedule 指令`。
 
 ---
 
@@ -645,9 +645,9 @@ func (c *Client) Send(ctx context.Context, chatID int64, text string) (int64, er
 
 - 一律 POST JSON；回應 `ok:false` 時把 `description` 包成錯誤；錯誤訊息裡不能出現 token（把 URL 裡的 token 換成 `***`）。
 
-- [ ] **Step 1: 失敗測試**：secrets 存讀、`.gitignore` 已有那行時不重複加、Mask；api 用 httptest：GetMe、GetUpdates 帶 offset、Send 長訊息切兩則、`ok:false` 回錯誤且錯誤字串不含 token。
-- [ ] **Step 2–4**：失敗 → 實作 → 通過。
-- [ ] **Step 5**：commit `feat: Telegram API 用戶端與 secrets 檔`。
+- [x] **Step 1: 失敗測試**：secrets 存讀、`.gitignore` 已有那行時不重複加、Mask；api 用 httptest：GetMe、GetUpdates 帶 offset、Send 長訊息切兩則、`ok:false` 回錯誤且錯誤字串不含 token。
+- [x] **Step 2–4**：失敗 → 實作 → 通過。
+- [x] **Step 5**：commit `feat: Telegram API 用戶端與 secrets 檔`。
 
 ### Task 13: Telegram 機器人：綁定、指令、推送
 
@@ -692,7 +692,7 @@ func (b *Bot) Handle(ctx context.Context, m *Msg) error
   - 網路錯誤退避 2、4、8…最多 60 秒；`GetUpdates` 回 401 → 停止並 `Chat` 系統訊息「Telegram token 失效，請重新設定」。
 - Produces（cli）：`office telegram setup`（問 token → GetMe → 存 → 印「請用手機傳 /start 給 @<bot>」→ Bind 最多等 5 分鐘）、`office telegram status`、`office telegram test`、`office telegram unbind`。`office run` 在 secrets 有 token 和 UserID 時啟動 `Bot.Run`。
 
-- [ ] **Step 1: 失敗測試**（httptest 假 Telegram，記錄所有 sendMessage）：
+- [x] **Step 1: 失敗測試**（httptest 假 Telegram，記錄所有 sendMessage）：
   - Bind：假伺服器回一則 `/start` → secrets 有 ChatID、UserID。
   - 陌生 user 傳 `/status` → 沒有 sendMessage。
   - `/status` 回傳 Status() 的內容。
@@ -702,8 +702,8 @@ func (b *Bot) Handle(ctx context.Context, m *Msg) error
   - Notify=important：完成訊息推、一般聊天不推；mute：只推等老闆。
   - 日報在 09:00 推一次，同一天不重推。
   - 401 → Run 回傳並寫聊天。
-- [ ] **Step 2–4**：失敗 → 實作 → 通過。
-- [ ] **Step 5**：commit `feat: Telegram 機器人：綁定、遠端指令、等老闆推播、每日日報`。
+- [x] **Step 2–4**：失敗 → 實作 → 通過。
+- [x] **Step 5**：commit `feat: Telegram 機器人：綁定、遠端指令、等老闆推播、每日日報`。
 
 ---
 
@@ -747,10 +747,10 @@ func Status(s Spec) (installed, running bool, detail string)
 - `office service install|uninstall|status`。
 - doctor 新增：服務已安裝與執行中；Telegram token 有效（`GetMe`，5 秒逾時）且已綁定；防睡眠設定開啟但平台不支援時 ⚠。
 
-- [ ] **Step 1: 失敗測試**：`Files("darwin", ...)` 的 plist 含 `<string>run</string>`、`OFFICE_HOME` 與 KeepAlive；`Files("linux", ...)` 含 `ExecStart=` 與 `WantedBy=default.target`；`InstallCommands("windows", ...)` 第一個是 schtasks Create 且 `/TR` 含 `--no-console`；路徑含空格時 plist 與 unit 都正確（unit 用引號）；`awake.Hold(false)` 回傳不做事的 release。
-- [ ] **Step 2–4**：失敗 → 實作 → 通過；`GOOS=windows`、`GOOS=linux` 編譯成功。
-- [ ] **Step 5**：本機（Mac）實際跑 `office service install` → `status` 顯示執行中 → `uninstall`，結果記進 `docs/e2e.md`。服務會佔用 8790，所以這一步只在 8790 空著時做；被佔用就跳過，在 e2e.md 註明「8790 被佔用，未實測安裝」。
-- [ ] **Step 6**：commit `feat: 背景服務與防睡眠，doctor 檢查服務與 Telegram`。
+- [x] **Step 1: 失敗測試**：`Files("darwin", ...)` 的 plist 含 `<string>run</string>`、`OFFICE_HOME` 與 KeepAlive；`Files("linux", ...)` 含 `ExecStart=` 與 `WantedBy=default.target`；`InstallCommands("windows", ...)` 第一個是 schtasks Create 且 `/TR` 含 `--no-console`；路徑含空格時 plist 與 unit 都正確（unit 用引號）；`awake.Hold(false)` 回傳不做事的 release。
+- [x] **Step 2–4**：失敗 → 實作 → 通過；`GOOS=windows`、`GOOS=linux` 編譯成功。
+- [x] **Step 5**：本機（Mac）實際跑 `office service install` → `status` 顯示執行中 → `uninstall`，結果記進 `docs/e2e.md`。服務會佔用 8790，所以這一步只在 8790 空著時做；被佔用就跳過，在 e2e.md 註明「8790 被佔用，未實測安裝」。
+- [x] **Step 6**：commit `feat: 背景服務與防睡眠，doctor 檢查服務與 Telegram`。
 
 ---
 
@@ -794,9 +794,9 @@ func Handler(c *company.Company, d Deps) http.Handler
 - 所有 POST 先 `sameOrigin`；GET 的 `/api/log/file` 也要（避免其他網站讀日誌）。
 - `/api/telegram/status` 永遠不回完整 token。
 
-- [ ] **Step 1: 失敗測試**：每個 API 至少一個成功案例；跨來源 POST 回 403；`/api/log/file?path=../../office.json` 回 400；telegram status 不含完整 token；新增排程用 simple 得到正確 cron。
-- [ ] **Step 2–4**：失敗 → 實作 → 通過。
-- [ ] **Step 5**：commit `feat: 網頁 API：設定、定時任務、聊天、日誌、Telegram、背景服務`。
+- [x] **Step 1: 失敗測試**：每個 API 至少一個成功案例；跨來源 POST 回 403；`/api/log/file?path=../../office.json` 回 400；telegram status 不含完整 token；新增排程用 simple 得到正確 cron。
+- [x] **Step 2–4**：失敗 → 實作 → 通過。
+- [x] **Step 5**：commit `feat: 網頁 API：設定、定時任務、聊天、日誌、Telegram、背景服務`。
 
 ### Task 16: 網頁畫面
 
@@ -813,9 +813,9 @@ func Handler(c *company.Company, d Deps) http.Handler
 - 點員工或任務（現有詳細面板）加「工作日誌」區：列出 `/api/log?role=` 或 `?task=` 的結果，點一筆打開完整內容（等寬字、可捲動）。
 - 手機寬度（≤ 640px）：側欄改成全寬，3D 場景高度 40vh。
 
-- [ ] **Step 1**：實作。
-- [ ] **Step 2**：用無頭 Chrome（`"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --user-data-dir=<scratchpad>/chrome-prof`）對暫存公司截圖：主畫面、設定抽屜、聊天分頁、日誌面板各一張，存到 scratchpad 檢查，沒有破版、沒有 console 錯誤（另用 `--enable-logging=stderr --v=0` 看錯誤）。暫存公司的 `office run` 只能在 8790 空著時跑；8790 被佔用時改用 `httptest` 等級的 Go 小程式直接 `web.Handler` 開在隨機埠，只給無頭瀏覽器用。
-- [ ] **Step 3**：commit `feat: 網頁設定面板、定時任務、聊天分頁、工作日誌`。
+- [x] **Step 1**：實作。
+- [x] **Step 2**：用無頭 Chrome（`"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --user-data-dir=<scratchpad>/chrome-prof`）對暫存公司截圖：主畫面、設定抽屜、聊天分頁、日誌面板各一張，存到 scratchpad 檢查，沒有破版、沒有 console 錯誤（另用 `--enable-logging=stderr --v=0` 看錯誤）。暫存公司的 `office run` 只能在 8790 空著時跑；8790 被佔用時改用 `httptest` 等級的 Go 小程式直接 `web.Handler` 開在隨機埠，只給無頭瀏覽器用。
+- [x] **Step 3**：commit `feat: 網頁設定面板、定時任務、聊天分頁、工作日誌`。
 
 ### Task 17: 手冊、README、實機驗收
 
@@ -823,6 +823,6 @@ func Handler(c *company.Company, d Deps) http.Handler
 - Modify: `docs/manual.md`、`README.md`、`docs/superpowers/plans/2026-11-08-ai-office-mvp.md`（勾掉已完成項）
 - Create: `docs/e2e.md`
 
-- [ ] **Step 1**：manual 補齊：聊天室與發問、工作日誌、定時任務、Telegram 設定（含 BotFather 步驟）、背景服務、Windows 安裝；每節都寫網頁上的對應位置。README 特色清單加聊天、Telegram、定時任務、三平台。
+- [x] **Step 1**：manual 補齊：聊天室與發問、工作日誌、定時任務、Telegram 設定（含 BotFather 步驟）、背景服務、Windows 安裝；每節都寫網頁上的對應位置。README 特色清單加聊天、Telegram、定時任務、三平台。
 - [ ] **Step 2**：**停下來問老闆**能不能花 AI 額度做實機驗收（約 3～5 次 Claude 呼叫）。同意後：Mac 上用 Claude 跑 spec 第 10 節情境 1（工程師發問 → 設計師回答 → 接續完成 → 審查員通過），確認 `calls.log` 等價的實際行為：第二次執行有 `--resume`。Telegram 實機需要老闆提供 bot token，同樣先問。結果寫進 `docs/e2e.md`。
-- [ ] **Step 3**：`go vet ./...`、`go test ./...`、三個 GOOS 編譯 → commit `docs: 手冊補上交流、日誌、定時、Telegram、背景服務`。
+- [x] **Step 3**：`go vet ./...`、`go test ./...`、三個 GOOS 編譯 → commit `docs: 手冊補上交流、日誌、定時、Telegram、背景服務`。
