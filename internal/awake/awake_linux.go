@@ -2,7 +2,11 @@
 
 package awake
 
-import "os/exec"
+import (
+	"os"
+	"os/exec"
+	"syscall"
+)
 
 func supported() bool {
 	_, err := exec.LookPath("systemd-inhibit")
@@ -13,12 +17,14 @@ func hold() (func(), error) {
 	if !supported() {
 		return nil, ErrUnsupported
 	}
-	cmd := exec.Command("systemd-inhibit", "--what=sleep", "--why=AI Office 有員工在工作", "--mode=block", "sleep", "infinity")
+	argv := inhibitArgs(os.Getpid())
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
 	return func() {
-		cmd.Process.Kill()
+		syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		cmd.Wait()
 	}, nil
 }

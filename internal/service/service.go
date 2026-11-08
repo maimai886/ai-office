@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -33,6 +34,7 @@ func xmlEscape(s string) string {
 
 // systemdQuote 把一段文字包成 systemd 認得的雙引號字串，反斜線、雙引號、百分號都要跳脫。
 func systemdQuote(s string) string {
+	s = strings.ReplaceAll(s, `$`, `$$`)
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	s = strings.ReplaceAll(s, `"`, `\"`)
 	s = strings.ReplaceAll(s, `%`, `%%`)
@@ -91,17 +93,19 @@ func plist(s Spec) string {
 `
 }
 
+func pct(s string) string { return strings.ReplaceAll(s, "%", "%%") }
+
 func unit(s Spec) string {
 	return `[Unit]
 Description=AI Office 排程器
 
 [Service]
 ExecStart=` + systemdQuote(s.Exe) + ` run
-WorkingDirectory=` + s.Company + `
+WorkingDirectory=` + pct(s.Company) + `
 Environment=` + systemdQuote("OFFICE_HOME="+s.Company) + `
 Restart=on-failure
-StandardOutput=append:` + s.LogFile + `
-StandardError=append:` + s.LogFile + `
+StandardOutput=append:` + pct(s.LogFile) + `
+StandardError=append:` + pct(s.LogFile) + `
 
 [Install]
 WantedBy=default.target
@@ -116,7 +120,7 @@ func winTR(s Spec) string {
 func InstallCommands(goos string, s Spec, uid int) [][]string {
 	switch goos {
 	case "darwin":
-		home, _ := os.UserHomeDir()
+		home, _ := userHome()
 		return [][]string{{"launchctl", "bootstrap", "gui/" + strconv.Itoa(uid), plistPath(home)}}
 	case "linux":
 		return [][]string{
@@ -159,7 +163,14 @@ func supported() error {
 	return fmt.Errorf("這個系統（%s）不支援背景服務", runtime.GOOS)
 }
 
-func runCmd(argv []string) error {
+// 下面三個變數測試時換掉，不真的跑指令、不真的等。
+var (
+	runCmd   = realRunCmd
+	sleep    = time.Sleep
+	userHome = os.UserHomeDir
+)
+
+func realRunCmd(argv []string) error {
 	out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%s 失敗：%v\n%s", strings.Join(argv, " "), err, strings.TrimSpace(string(out)))
@@ -172,7 +183,7 @@ func Install(s Spec) error {
 	if err := supported(); err != nil {
 		return err
 	}
-	home, err := os.UserHomeDir()
+	home, err := userHome()
 	if err != nil {
 		return err
 	}
@@ -190,15 +201,44 @@ func Install(s Spec) error {
 	if runtime.GOOS == "darwin" {
 		// 已載入的舊版先卸掉，bootstrap 才不會報錯。
 		for _, c := range UninstallCommands("darwin", s, os.Getuid()) {
-			exec.Command(c[0], c[1:]...).Run()
+			runCmd(c)
 		}
 	}
 	for _, c := range InstallCommands(runtime.GOOS, s, os.Getuid()) {
-		if err := runCmd(c); err != nil {
+		// bootout 回來時工作可能還沒卸完，bootstrap 要重試。
+		tries := 1
+		if runtime.GOOS == "darwin" {
+			tries = 5
+		}
+		var err error
+		for i := 0; i < tries; i++ {
+			if i > 0 {
+				sleep(500 * time.Millisecond)
+			}
+			if err = runCmd(c); err == nil {
+				break
+			}
+		}
+		if err != nil {
 			return err
 		}
 	}
+	if runtime.GOOS == "linux" {
+		// 重裝時 enable --now 不會重啟已在跑的服務，補一次 restart 套用新設定。
+		return runCmd([]string{"systemctl", "--user", "restart", linuxUnit})
+	}
 	return nil
+}
+
+// notLoaded 判斷錯誤是不是「本來就沒裝或沒在跑」，這種情況移除視為成功。
+func notLoaded(err error) bool {
+	m := strings.ToLower(err.Error())
+	for _, k := range []string{"could not find", "not found", "not loaded", "no such", "does not exist", "cannot find", "not exist", "找不到", "不存在", "no process"} {
+		if strings.Contains(m, k) {
+			return true
+		}
+	}
+	return false
 }
 
 // Uninstall 停止服務並刪除服務檔。
@@ -206,30 +246,30 @@ func Uninstall(s Spec) error {
 	if err := supported(); err != nil {
 		return err
 	}
-	home, err := os.UserHomeDir()
+	home, err := userHome()
 	if err != nil {
 		return err
 	}
-	var firstErr error
+	var cmdErr error
 	for _, c := range UninstallCommands(runtime.GOOS, s, os.Getuid()) {
-		if err := runCmd(c); err != nil && firstErr == nil {
-			firstErr = err
+		if err := runCmd(c); err != nil && !notLoaded(err) && cmdErr == nil {
+			cmdErr = err
 		}
 	}
 	for path := range Files(runtime.GOOS, s, home) {
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) && firstErr == nil {
-			firstErr = err
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
 		}
 	}
 	if runtime.GOOS == "linux" {
-		exec.Command("systemctl", "--user", "daemon-reload").Run()
+		runCmd([]string{"systemctl", "--user", "daemon-reload"})
 	}
-	return firstErr
+	return cmdErr
 }
 
 // Status 只讀不改：回傳有沒有安裝、有沒有在跑，以及一行說明。
 func Status(s Spec) (installed, running bool, detail string) {
-	home, _ := os.UserHomeDir()
+	home, _ := userHome()
 	switch runtime.GOOS {
 	case "darwin":
 		if _, err := os.Stat(plistPath(home)); err != nil {

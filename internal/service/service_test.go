@@ -1,8 +1,11 @@
 package service
 
 import (
+	"errors"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func spec(company string) Spec {
@@ -115,5 +118,116 @@ func TestDarwin與Linux指令(t *testing.T) {
 	l := InstallCommands("linux", spec("/c"), 1000)
 	if len(l) != 2 || l[0][2] != "daemon-reload" || l[1][3] != "--now" {
 		t.Errorf("linux 安裝: %v", l)
+	}
+}
+
+// fakeEnv 把指令執行、等待、家目錄都換成假的。
+func fakeEnv(t *testing.T, fail func(argv []string, n int) error) (cmds *[][]string, sleeps *int) {
+	t.Helper()
+	oldRun, oldSleep, oldHome := runCmd, sleep, userHome
+	home := t.TempDir()
+	var got [][]string
+	n := 0
+	sl := 0
+	runCmd = func(argv []string) error {
+		got = append(got, argv)
+		n++
+		if fail != nil {
+			return fail(argv, n)
+		}
+		return nil
+	}
+	sleep = func(time.Duration) { sl++ }
+	userHome = func() (string, error) { return home, nil }
+	t.Cleanup(func() { runCmd, sleep, userHome = oldRun, oldSleep, oldHome })
+	return &got, &sl
+}
+
+func TestDarwin安裝bootstrap失敗兩次後成功(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("只在 darwin 跑")
+	}
+	boots := 0
+	_, sleeps := fakeEnv(t, func(a []string, _ int) error {
+		if a[1] == "bootstrap" {
+			boots++
+			if boots <= 2 {
+				return errors.New("Input/output error 5")
+			}
+		}
+		return nil
+	})
+	if err := Install(spec(t.TempDir())); err != nil {
+		t.Fatal(err)
+	}
+	if boots != 3 || *sleeps != 2 {
+		t.Errorf("boots=%d sleeps=%d", boots, *sleeps)
+	}
+}
+
+func TestDarwin安裝bootstrap一直失敗最多五次(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("只在 darwin 跑")
+	}
+	boots := 0
+	fakeEnv(t, func(a []string, _ int) error {
+		if a[1] == "bootstrap" {
+			boots++
+			return errors.New("Input/output error 5")
+		}
+		return nil
+	})
+	if err := Install(spec(t.TempDir())); err == nil || boots != 5 {
+		t.Errorf("err=%v boots=%d", err, boots)
+	}
+}
+
+func TestLinux安裝最後restart(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("只在 linux 跑")
+	}
+	cmds, _ := fakeEnv(t, nil)
+	if err := Install(spec(t.TempDir())); err != nil {
+		t.Fatal(err)
+	}
+	last := (*cmds)[len(*cmds)-1]
+	if last[2] != "restart" {
+		t.Errorf("最後一個應是 restart: %v", last)
+	}
+}
+
+func TestUninstall沒載入視為成功(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip()
+	}
+	fakeEnv(t, func([]string, int) error { return errors.New("Could not find service") })
+	if err := Uninstall(spec(t.TempDir())); err != nil {
+		t.Errorf("not found 應視為成功: %v", err)
+	}
+}
+
+func TestUninstall真錯誤要回報(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip()
+	}
+	fakeEnv(t, func([]string, int) error { return errors.New("permission denied") })
+	if err := Uninstall(spec(t.TempDir())); err == nil {
+		t.Error("真錯誤應回傳")
+	}
+}
+
+func TestUnit跳脫百分號與錢字號(t *testing.T) {
+	s := Spec{Exe: "/opt/a$b/office", Company: "/srv/50%/co $x", LogFile: "/srv/50%/co $x/log/service.log"}
+	for _, body := range Files("linux", s, "/h") {
+		for _, want := range []string{
+			`ExecStart="/opt/a$$b/office" run`,
+			`Environment="OFFICE_HOME=/srv/50%%/co $$x"`,
+			"WorkingDirectory=/srv/50%%/co $x\n",
+			"StandardOutput=append:/srv/50%%/co $x/log/service.log\n",
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("缺少 %q\n%s", want, body)
+			}
+		}
 	}
 }
