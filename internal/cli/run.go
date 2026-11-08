@@ -30,6 +30,10 @@ func cmdRun(c *ctx, co *company.Company, args []string) error {
 	defer unlock()
 	r := runner.New(co)
 	r.Recover()
+	lastPrune := time.Now().Format("2006-01-02")
+	if err := pruneOld(co, time.Now()); err != nil {
+		fmt.Fprintf(c.err, "清理舊紀錄時出錯：%v\n", err)
+	}
 
 	ctx, stop := signal.NotifyContext(baseContext(), stopSignals()...)
 	defer stop()
@@ -58,6 +62,12 @@ func cmdRun(c *ctx, co *company.Company, args []string) error {
 	for {
 		if err := r.Tick(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			fmt.Fprintf(c.err, "掃任務清單時出錯：%v\n", err)
+		}
+		if now := time.Now(); pruneDue(lastPrune, now) {
+			lastPrune = now.Format("2006-01-02")
+			if err := pruneOld(co, now); err != nil {
+				fmt.Fprintf(c.err, "清理舊紀錄時出錯：%v\n", err)
+			}
 		}
 		select {
 		case <-ctx.Done():

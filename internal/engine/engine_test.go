@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -37,20 +38,20 @@ func TestRunStdinAndArg(t *testing.T) {
 	os.WriteFile(filepath.Join(fake, "echo"), nil, 0o644)
 	bin := testutil.FakeEngine(t)
 	dir := t.TempDir()
-	log := filepath.Join(dir, "run.log")
+	var log bytes.Buffer
 	e := config.Engine{Edit: []string{bin}, PromptVia: "stdin"}
-	out, err := Run(context.Background(), e, false, "# 聊天 20261108-0001\n你好", dir, log, nil)
+	out, err := Run(context.Background(), e, false, "# 聊天 20261108-0001\n你好", dir, &log, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out, "你好") || !strings.Contains(out, filepath.Base(dir)) {
 		t.Fatalf("輸出不對: %q", out)
 	}
-	if data, _ := os.ReadFile(log); !strings.Contains(string(data), "你好") {
-		t.Fatal("輸出應該寫進 log")
+	if !strings.Contains(log.String(), "$ ") || !strings.Contains(log.String(), "你好") {
+		t.Fatal("指令標頭與輸出應該寫進 log")
 	}
 	e2 := config.Engine{Readonly: []string{bin, "說：{prompt}"}, PromptVia: "arg"}
-	out, err = Run(context.Background(), e2, true, "嗨", dir, log, nil)
+	out, err = Run(context.Background(), e2, true, "嗨", dir, &log, nil)
 	if err != nil || !strings.Contains(out, "提示：說：嗨\n") {
 		t.Fatalf("%q %v", out, err)
 	}
@@ -70,7 +71,7 @@ func TestRunTimeoutKillsGroup(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 800*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	_, err := Run(ctx, e, false, "# 聊天 20261108-0001", dir, filepath.Join(dir, "log"), nil)
+	_, err := Run(ctx, e, false, "# 聊天 20261108-0001", dir, nil, nil)
 	if err == nil || time.Since(start) > 3*time.Second {
 		t.Fatalf("應該很快因為逾時結束: %v %v", err, time.Since(start))
 	}
@@ -123,7 +124,7 @@ func TestRunExtraArgs(t *testing.T) {
 	t.Setenv("FAKE_DIR", fake)
 	dir := t.TempDir()
 	e := config.Engine{Edit: []string{testutil.FakeEngine(t), "-p"}, PromptVia: "stdin"}
-	if _, err := Run(context.Background(), e, false, "# 聊天 20261108-0001", dir, filepath.Join(dir, "log"), []string{"--resume", "abc"}); err != nil {
+	if _, err := Run(context.Background(), e, false, "# 聊天 20261108-0001", dir, nil, []string{"--resume", "abc"}); err != nil {
 		t.Fatal(err)
 	}
 	calls, _ := os.ReadFile(filepath.Join(fake, "calls.log"))

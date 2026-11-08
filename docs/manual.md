@@ -215,6 +215,7 @@ office workflow list
 | `office project remove shop` | 取消登記（不刪專案檔案） |
 | `office config get` | 看所有設定 |
 | `office config set max_parallel 3` | 改設定 |
+| `office log` | 查工作日誌，見「工作日誌」 |
 | `office doctor` | 檢查設定、AI 工具、專案資料夾是否都正常 |
 
 可以改的設定：
@@ -227,6 +228,25 @@ office workflow list
 | `max_rounds` | 3 | 檢查沒過最多退回幾輪，超過就等老闆 |
 | `task_timeout_minutes` | 30 | 單一任務最多跑多久 |
 | `project_mode` | serial | 同專案任務一個一個跑；`parallel` 讓只讀角色可以同時跑 |
+
+## 工作日誌
+
+每次員工做事，完整過程都會存成一個檔：`log/runs/2026-11-08/T0012-engineer-1.md`。檔名最後的數字是這個任務這位員工的第幾次執行，重啟排程器也不會覆蓋舊的。
+
+檔案分三塊：最上面是檔頭（任務、專案、角色、AI、對話代號、種類、開始與結束時間、結果、改了哪些檔），接著是「交代」（接續做的那次叫「接續內容」），最後是「完整輸出」。
+
+```bash
+office log                          # 今天全公司，一行一次執行
+office log engineer                 # 工程師最近 7 天
+office log T0012                    # 這個任務整條交接鏈，含問答和相關聊天，依時間排
+office log --date 2026-11-07        # 指定日期
+office log --full T0012-engineer-1.md   # 印出完整內容
+```
+
+一行長這樣：`09:00–09:14 T0012 工程師（claude）完成 改了 2 個檔`，後面接檔名，方便複製給 `--full`。
+
+- `--full` 可以給檔名，也可以給路徑，但路徑必須在 `log/runs` 底下。
+- 保留天數由 `log_days` 決定（預設 30）。`office run` 啟動時，以及之後每天過了 00:05，會刪掉超過天數的日誌和聊天紀錄。想留久一點：`office config set log_days 90`。
 
 ## 14. 停止與移除
 

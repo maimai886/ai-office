@@ -185,9 +185,15 @@ func TestEngineerReviewerLoop(t *testing.T) {
 	if strings.Count(tasks[0].Discussion, "\n")+1 < 4 {
 		t.Fatalf("整個流程討論應該記在第一個任務: %q", tasks[0].Discussion)
 	}
-	data, _ := os.ReadFile(filepath.Join(e.c.Runs(), "T0002-1.log"))
-	if !strings.Contains(string(data), "假成員收到 T0002") {
-		t.Fatal("每次執行要有紀錄檔")
+	path := filepath.Join(e.c.Runs(), time.Now().Format("2006-01-02"), "T0002-reviewer-1.md")
+	data, _ := os.ReadFile(path)
+	for _, want := range []string{"task: T0002", "role: reviewer", "kind: work", "result: done", "## 交代", "## 完整輸出", "假成員收到 T0002"} {
+		if !strings.Contains(string(data), want) {
+			t.Fatalf("日誌缺少 %q: %s", want, data)
+		}
+	}
+	if !strings.Contains(string(data), "end: 20") {
+		t.Fatalf("日誌要寫結束時間: %s", data)
 	}
 }
 

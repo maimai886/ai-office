@@ -76,6 +76,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = withCompany(c, rest, cmdDoctor)
 	case "chat":
 		err = withCompany(c, rest, cmdChat)
+	case "log":
+		err = withCompany(c, rest, cmdLog)
 	default:
 		err = usageError{fmt.Sprintf("未知的指令：%s。執行 office help 查看所有指令。", cmd)}
 	}
@@ -206,6 +208,13 @@ const helpText = `office：AI Office 命令列工具
   office chat "<訊息>"                 以老闆身分在聊天室發言，用 @代號 叫成員
   office chat --tail N                看最近 N 則（預設 20）
   office chat --thread <訊息編號>      看同一串對話
+
+工作日誌
+  office log                          今天全公司的每次執行
+  office log <角色代號>                這位員工最近 7 天
+  office log <T編號>                  這個任務整條鏈的執行、問答與相關聊天
+  office log --date YYYY-MM-DD        指定日期
+  office log --full <檔名或路徑>       印出一次執行的完整內容
 
 狀態與執行
   office status                       各專案狀態與待決策事項

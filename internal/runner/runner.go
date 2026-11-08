@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,7 @@ import (
 	"github.com/maimai886/ai-office/internal/engine"
 	"github.com/maimai886/ai-office/internal/events"
 	"github.com/maimai886/ai-office/internal/handoff"
+	"github.com/maimai886/ai-office/internal/journal"
 	"github.com/maimai886/ai-office/internal/report"
 	"github.com/maimai886/ai-office/internal/roster"
 )
@@ -48,7 +50,6 @@ type Runner struct {
 	running  map[string]*RunInfo
 	cancels  map[string]context.CancelFunc
 	attempts map[string]int // 算重試次數
-	runs     map[string]int // 紀錄檔編號，每次執行加一
 	wg       sync.WaitGroup
 
 	chatSeen   string          // 聊天室已經看過的最後一則訊息編號
@@ -60,7 +61,7 @@ func New(c *company.Company) *Runner {
 	return &Runner{
 		C: c, Available: engine.Available, Now: time.Now,
 		running: map[string]*RunInfo{}, cancels: map[string]context.CancelFunc{}, attempts: map[string]int{},
-		runs: map[string]int{}, capNoted: map[string]bool{},
+		capNoted: map[string]bool{},
 	}
 }
 
@@ -270,8 +271,6 @@ func (r *Runner) startLocked(ctx context.Context, t *board.Task, tasks []*board.
 	t.Status = board.Doing
 	board.Save(r.C.Board(), t)
 	r.attempts[t.ID]++
-	r.runs[t.ID]++
-	run := r.runs[t.ID]
 	r.running[t.ID] = &RunInfo{TaskID: t.ID, Project: t.Project, Role: t.Role, Engine: engName, Title: t.Title, ReadOnly: readonly, Since: r.Now(), Kind: t.Kind, Resumed: resumed}
 	tctx, cancel := context.WithTimeout(ctx, limit)
 	r.cancels[t.ID] = cancel
@@ -281,16 +280,69 @@ func (r *Runner) startLocked(ctx context.Context, t *board.Task, tasks []*board.
 		r.Say("system", fmt.Sprintf("%s開始：%s", role.Title, t.Title), "", t.ID, chat.KindSystem)
 	}
 
-	logPath := filepath.Join(r.C.Runs(), fmt.Sprintf("%s-%d.log", t.ID, run))
+	started := r.Now()
+	kind := t.Kind
+	if kind == "" {
+		kind = "work"
+	}
+	logPath := journal.NewPath(r.C.Runs(), t.ID, t.Role, started)
+	var logw io.Writer = io.Discard
+	var logFile io.WriteCloser
+	head := journal.Entry{Task: t.ID, Project: t.Project, Role: t.Role, Engine: engName, Session: t.Session,
+		Kind: kind, Start: started.Format(journal.TimeLayout), Resumed: resumed}
+	if f, err := journal.Begin(logPath, head, prompt); err != nil {
+		r.event(t, "log-error", "無法建立工作日誌："+err.Error())
+	} else {
+		logFile, logw = f, f
+	}
 	r.wg.Add(1)
 	go func() {
 		defer r.wg.Done()
 		defer cancel()
 		before := gitStatus(dir)
-		out, err := engine.Run(tctx, eng, readonly, prompt, dir, logPath, extra)
+		out, err := engine.Run(tctx, eng, readonly, prompt, dir, logw, extra)
+		if logFile != nil {
+			logFile.Close()
+		}
 		changed := diffStatus(before, gitStatus(dir))
 		r.finish(ctx, t.ID, role, out, err, tctx.Err(), changed, limit)
+		if logFile != nil {
+			if err := journal.Finish(logPath, r.Now(), r.resultOf(t.ID), changedFiles(changed)); err != nil {
+				r.event(t, "log-error", "無法更新工作日誌："+err.Error())
+			}
+		}
 	}()
+}
+
+// resultOf 讀任務現在的狀態，當作這次執行寫進日誌的結果。
+func (r *Runner) resultOf(id string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	t, err := board.Load(r.C.Board(), id)
+	if err != nil {
+		return "removed"
+	}
+	switch t.Status {
+	case board.Waiting:
+		return "asking"
+	case board.Todo:
+		return "retry"
+	case board.Doing:
+		return "stopped"
+	}
+	return t.Status
+}
+
+// changedFiles 把 git status --porcelain 的行縮成檔名。
+func changedFiles(lines []string) []string {
+	var out []string
+	for _, l := range lines {
+		if len(l) > 3 {
+			l = l[3:]
+		}
+		out = append(out, strings.TrimSpace(l))
+	}
+	return out
 }
 
 // relatedTasks 是要附給成員看的前一階段回報。

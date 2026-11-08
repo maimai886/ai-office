@@ -7,18 +7,16 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/maimai886/ai-office/internal/config"
 )
 
-// Run 用設定的指令執行，輸出同時寫進 logPath。ctx 逾時或取消時整組程式一起停。
+// Run 用設定的指令執行，指令標頭與輸出同時寫進 log，log 可以是 nil。ctx 逾時或取消時整組程式一起停。
 // extra 附加在指令後面，用來帶開新對話或接續對話的參數，{session} 由呼叫端先換好。
-func Run(ctx context.Context, e config.Engine, readonly bool, prompt, dir, logPath string, extra []string) (string, error) {
+func Run(ctx context.Context, e config.Engine, readonly bool, prompt, dir string, log io.Writer, extra []string) (string, error) {
 	args := e.Edit
 	if readonly && len(e.Readonly) > 0 {
 		args = e.Readonly
@@ -41,18 +39,14 @@ func Run(ctx context.Context, e config.Engine, readonly bool, prompt, dir, logPa
 	if !viaArg {
 		cmd.Stdin = strings.NewReader(prompt)
 	}
-	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
-		return "", err
+	if log == nil {
+		log = io.Discard
 	}
-	logf, err := os.Create(logPath)
-	if err != nil {
-		return "", err
-	}
-	defer logf.Close()
-	fmt.Fprintf(logf, "$ %s\n（工作資料夾 %s）\n\n", strings.Join(args[:1], " "), dir)
+	fmt.Fprintf(log, "$ %s\n（工作資料夾 %s）\n\n", strings.Join(args[:1], " "), dir)
 	var buf bytes.Buffer
-	w := io.MultiWriter(&buf, logf)
+	w := io.MultiWriter(&buf, log)
 	cmd.Stdout, cmd.Stderr = w, w
+	var err error
 	if err = cmd.Start(); err == nil {
 		cleanup := afterStart()
 		err = cmd.Wait()
