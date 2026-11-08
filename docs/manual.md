@@ -312,6 +312,26 @@ office telegram unbind    # 解除手機綁定，token 保留；重新綁定再�
 
 token 失效時機器人會停下來，聊天室會出現「Telegram token 失效，請重新設定」，請重新執行 `office telegram setup`。網路斷線會自動重試，間隔從 2 秒逐步拉長到最多 60 秒，不用處理。
 
+## 背景服務
+
+想讓 office run 開機（登入）後自動執行，裝成背景服務：
+
+```
+office service install     安裝並立刻啟動
+office service status      看有沒有在跑
+office service uninstall   停止並移除
+```
+
+- macOS：寫入 `~/Library/LaunchAgents/com.ai-office.run.plist`，登入後自動執行，掛掉會自動重開。
+- Linux：寫入 `~/.config/systemd/user/ai-office.service`。想在沒登入時也執行，另外執行一次 `loginctl enable-linger $USER`。
+- Windows：建立名為 AIOffice 的排程工作，登入時執行，不會留黑視窗。
+- 服務的輸出都在 `log/service.log`。
+- `office doctor` 會顯示服務有沒有安裝、有沒有在跑。
+
+**防睡眠（prevent_sleep）**
+
+預設開啟。`office run` 只在有任務正在執行，或 Telegram 已綁定時擋住電腦睡眠，兩者都沒有就放開。macOS 用 caffeinate，Linux 用 systemd-inhibit（沒安裝會警告一次），Windows 用系統的執行狀態設定。不想擋就執行 `office config set prevent_sleep false`。
+
 ## 14. 停止與移除
 
 - 停止：在 `office run` 的視窗按 Ctrl-C。正在跑的員工會被停掉，任務回到待派。

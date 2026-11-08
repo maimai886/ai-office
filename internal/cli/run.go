@@ -7,11 +7,14 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/maimai886/ai-office/internal/awake"
 	"github.com/maimai886/ai-office/internal/company"
 	"github.com/maimai886/ai-office/internal/runner"
 	"github.com/maimai886/ai-office/internal/secrets"
@@ -36,10 +39,57 @@ func (s syncWriter) Write(p []byte) (int, error) {
 	return s.w.Write(p)
 }
 
+// awakeHold 測試時換成假的，不真的去擋睡眠。
+var awakeHold = awake.Hold
+
+// sleepGuard 依「想不想擋睡眠」的變化呼叫 Hold 和 release。
+type sleepGuard struct {
+	c       *ctx
+	release func()
+	givenUp bool
+}
+
+func (g *sleepGuard) update(want bool) {
+	if g.givenUp {
+		return
+	}
+	if want && g.release == nil {
+		rel, err := awakeHold(true)
+		if err != nil {
+			g.givenUp = true
+			if errors.Is(err, awake.ErrUnsupported) {
+				fmt.Fprintf(g.c.err, "⚠ 這台電腦無法防睡眠，工作時電腦可能會睡著\n")
+			} else {
+				fmt.Fprintf(g.c.err, "⚠ 防睡眠啟動失敗：%v\n", err)
+			}
+			return
+		}
+		g.release = rel
+	} else if !want && g.release != nil {
+		g.close()
+	}
+}
+
+func (g *sleepGuard) close() {
+	if g.release != nil {
+		g.release()
+		g.release = nil
+	}
+}
+
 func cmdRun(c *ctx, co *company.Company, args []string) error {
+	flags, _ := parse(args, "no-web", "no-console")
+	if flags["no-console"] == "true" {
+		hideConsole()
+		if err := os.MkdirAll(co.Log(), 0o755); err == nil {
+			if f, err := os.OpenFile(filepath.Join(co.Log(), "service.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
+				defer f.Close()
+				c = &ctx{in: c.in, raw: c.raw, out: f, err: f}
+			}
+		}
+	}
 	var mu sync.Mutex
 	c = &ctx{in: c.in, raw: c.raw, out: syncWriter{&mu, c.out}, err: syncWriter{&mu, c.err}}
-	flags, _ := parse(args, "no-web")
 	unlock, err := company.Lock(co.Dir)
 	if err != nil {
 		return err
@@ -78,10 +128,12 @@ func cmdRun(c *ctx, co *company.Company, args []string) error {
 	c.printf("排程器已啟動（工作區：%s）。按 Ctrl-C 停止。\n", company.ShortPath(co.Dir))
 
 	botDone := make(chan struct{})
+	telegramBound := false
 	if s, err := secrets.Load(co.Dir); err != nil {
 		fmt.Fprintf(c.err, "讀 secrets.json 時出錯，Telegram 機器人不啟動：%v\n", err)
 		close(botDone)
 	} else if s.Telegram.Token != "" && s.Telegram.UserID != 0 {
+		telegramBound = true
 		bot := newTelegramBot(c, co.Dir, s.Telegram.Token)
 		go func() {
 			defer close(botDone)
@@ -92,12 +144,15 @@ func cmdRun(c *ctx, co *company.Company, args []string) error {
 		close(botDone)
 	}
 
+	guard := &sleepGuard{c: c}
+	defer guard.close()
 	ticker := time.NewTicker(TickEvery)
 	defer ticker.Stop()
 	for {
 		if err := r.Tick(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			fmt.Fprintf(c.err, "掃任務清單時出錯：%v\n", err)
 		}
+		guard.update(co.Cfg.SleepPrevented() && (len(r.Running()) > 0 || telegramBound))
 		if now := time.Now(); pruneDue(lastPrune, now) {
 			lastPrune = now.Format("2006-01-02")
 			if err := pruneOld(co, now); err != nil {

@@ -49,6 +49,22 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		c.printf("%s", helpText)
 		return 0
 	}
+	args, home := extractHome(args)
+	if home != "" {
+		old, had := os.LookupEnv("OFFICE_HOME")
+		os.Setenv("OFFICE_HOME", home)
+		defer func() {
+			if had {
+				os.Setenv("OFFICE_HOME", old)
+			} else {
+				os.Unsetenv("OFFICE_HOME")
+			}
+		}()
+	}
+	if len(args) == 0 {
+		c.printf("%s", helpText)
+		return 0
+	}
 	cmd, rest := args[0], args[1:]
 	var err error
 	switch cmd {
@@ -82,6 +98,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = withCompany(c, rest, cmdLog)
 	case "telegram":
 		err = withCompany(c, rest, cmdTelegram)
+	case "service":
+		err = withCompany(c, rest, cmdService)
 	default:
 		err = usageError{fmt.Sprintf("未知的指令：%s。執行 office help 查看所有指令。", cmd)}
 	}
@@ -90,6 +108,24 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// extractHome 取出全域旗標 --home，它可以放在任何位置，優先於環境變數 OFFICE_HOME。
+func extractHome(args []string) ([]string, string) {
+	var out []string
+	home := ""
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--home" && i+1 < len(args) {
+			home = args[i+1]
+			i++
+		} else if v, ok := strings.CutPrefix(a, "--home="); ok {
+			home = v
+		} else {
+			out = append(out, a)
+		}
+	}
+	return out, home
 }
 
 func withCompany(c *ctx, args []string, fn func(*ctx, *company.Company, []string) error) error {
@@ -235,6 +271,11 @@ Telegram
 狀態與執行
   office status                       各專案狀態與待決策事項
   office run [--port 8790] [--no-web] 啟動排程器與網頁介面
+  office service install|uninstall|status
+                                      安裝成開機自動執行的背景服務
+
+全域旗標
+  --home <資料夾>                      指定工作區，優先於 OFFICE_HOME
 
 工作區位置依序取自：環境變數 OFFICE_HOME、目前資料夾往上尋找 office.json、~/ai-company。
 `

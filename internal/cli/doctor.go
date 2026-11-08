@@ -1,17 +1,22 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 
+	"github.com/maimai886/ai-office/internal/awake"
 	"github.com/maimai886/ai-office/internal/board"
 	"github.com/maimai886/ai-office/internal/company"
 	"github.com/maimai886/ai-office/internal/config"
 	"github.com/maimai886/ai-office/internal/engine"
 	"github.com/maimai886/ai-office/internal/roster"
+	"github.com/maimai886/ai-office/internal/secrets"
+	"github.com/maimai886/ai-office/internal/service"
 )
 
 func splitLines(s string) []string { return strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") }
@@ -94,6 +99,11 @@ func cmdDoctor(c *ctx, co *company.Company, args []string) error {
 	for _, e := range errs {
 		c.printf("    %v\n", e)
 	}
+	doctorService(c, co, ok)
+	doctorTelegram(c, co, ok)
+	if co.Cfg.SleepPrevented() && !awake.Supported() {
+		c.printf("⚠ 已開啟防睡眠，但這台電腦沒有可用的工具（Linux 需要 systemd-inhibit）\n")
+	}
 	if flags["fix"] == "true" {
 		if err := co.WriteDocs(); err != nil {
 			return err
@@ -101,4 +111,46 @@ func cmdDoctor(c *ctx, co *company.Company, args []string) error {
 		c.printf("\n已依 roles/ceo.md 重新產生 AGENTS.md、CLAUDE.md、GEMINI.md\n")
 	}
 	return nil
+}
+
+func doctorService(c *ctx, co *company.Company, ok func(bool, string)) {
+	spec, err := serviceSpec(co)
+	if err != nil {
+		return
+	}
+	installed, running, detail := service.Status(spec)
+	switch {
+	case running:
+		ok(true, "背景服務執行中")
+	case installed:
+		ok(false, "背景服務已安裝但沒在執行（查看 "+spec.LogFile+"）")
+	case runtime.GOOS == "darwin" || runtime.GOOS == "linux" || runtime.GOOS == "windows":
+		c.printf("⚠ 背景服務沒安裝（需要開機自動執行請用 office service install）\n")
+	default:
+		c.printf("⚠ 背景服務：%s\n", detail)
+	}
+}
+
+func doctorTelegram(c *ctx, co *company.Company, ok func(bool, string)) {
+	s, err := secrets.Load(co.Dir)
+	if err != nil {
+		ok(false, "secrets.json 讀不了："+err.Error())
+		return
+	}
+	if s.Telegram.Token == "" {
+		return
+	}
+	tctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	me, err := newTelegramClient(s.Telegram.Token).GetMe(tctx)
+	if err != nil {
+		ok(false, "Telegram token 無法使用："+err.Error())
+	} else {
+		ok(true, "Telegram token 有效（@"+me.Username+"）")
+	}
+	if s.Telegram.UserID != 0 {
+		ok(true, "Telegram 已綁定手機")
+	} else {
+		ok(false, "Telegram 還沒綁定手機（office telegram setup）")
+	}
 }
