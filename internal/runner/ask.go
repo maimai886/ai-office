@@ -97,10 +97,10 @@ func (r *Runner) waitForAnswerLocked(t *board.Task, res handoff.Result, rep *rep
 	t.Asks++
 	t.AskTo = rep.AskTo
 	t.Status = board.Waiting
-	board.Save(r.C.Board(), t)
+	r.save(t)
 	if m, ok := r.say(t.Role, "@"+rep.AskTo+" "+rep.Question, "", t.ID, chat.KindAsk); ok {
 		q.ChatMsg = m.ID
-		board.Save(r.C.Board(), q)
+		r.save(q)
 	}
 }
 
@@ -108,14 +108,14 @@ func (r *Runner) waitForAnswerLocked(t *board.Task, res handoff.Result, rep *rep
 func (r *Runner) finishQuestionLocked(q *board.Task, tasks []*board.Task, rep *report.Report) {
 	if rep.Result != "done" {
 		q.Status = board.Failed
-		board.Save(r.C.Board(), q)
+		r.save(q)
 		r.event(q, board.Failed, "沒能回答："+rep.Summary)
 		return
 	}
 	answer := strings.TrimSpace(rep.Summary + "\n\n" + rep.Body)
 	q.Report = answer
 	q.Status = board.Done
-	board.Save(r.C.Board(), q)
+	r.save(q)
 	r.event(q, board.Done, q.Role+" 回答了 "+q.Parent+" 的問題")
 	parent := board.Find(tasks, q.Parent)
 	if parent == nil {
@@ -127,7 +127,7 @@ func (r *Runner) finishQuestionLocked(q *board.Task, tasks []*board.Task, rep *r
 		parent.Status = board.Todo
 		parent.Resume = q.ID
 	}
-	board.Save(r.C.Board(), parent)
+	r.save(parent)
 }
 
 // questionClosedLocked 問題任務沒答出來就結束時，原任務改成等老闆決定，免得一直等下去。
@@ -156,7 +156,7 @@ func (r *Runner) resumeFailedLocked(t *board.Task, tasks []*board.Task) {
 	t.Session, t.Resume = "", ""
 	t.Status = board.Todo
 	r.discussLocked(t, tasks, "office", "接續失敗，重新開始")
-	board.Save(r.C.Board(), t)
+	r.save(t)
 	r.event(t, "retry", "接續失敗，重新開始")
 }
 
@@ -182,7 +182,7 @@ func (r *Runner) wakeWaitingLocked(tasks []*board.Task) {
 		if q := board.Find(tasks, t.After[len(t.After)-1]); q != nil && q.Kind == board.KindQuestion {
 			t.Resume = q.ID
 		}
-		board.Save(r.C.Board(), t)
+		r.save(t)
 		r.event(t, board.Todo, "問題都有答案了，放回待派")
 	}
 }

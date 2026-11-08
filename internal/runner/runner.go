@@ -112,7 +112,7 @@ func (r *Runner) Recover() error {
 		if t.Status == board.Doing && r.running[t.ID] == nil {
 			t.Status = board.Todo
 			r.discussLocked(t, tasks, "office", "排程器重新啟動，重新排入佇列")
-			board.Save(r.C.Board(), t)
+			r.save(t)
 		}
 	}
 	r.saveRunningLocked()
@@ -147,7 +147,8 @@ func (r *Runner) Tick(ctx context.Context) error {
 
 	var todo []*board.Task
 	for _, t := range tasks {
-		if t.Status == board.Todo {
+		// 存成「進行中」失敗時任務檔還是待派，正在跑的就別再派一次
+		if t.Status == board.Todo && r.running[t.ID] == nil {
 			todo = append(todo, t)
 		}
 	}
@@ -230,7 +231,7 @@ func (r *Runner) stopLocked(t *board.Task, tasks []*board.Task, status, why stri
 	t.Status = status
 	t.Report = why
 	r.discussLocked(t, tasks, "office", why)
-	board.Save(r.C.Board(), t)
+	r.save(t)
 	r.event(t, status, why)
 	if t.Kind != board.KindChatReply {
 		first, _, _ := strings.Cut(strings.TrimSpace(why), "\n")
@@ -248,7 +249,7 @@ func (r *Runner) discussLocked(t *board.Task, tasks []*board.Task, who, text str
 	}
 	head.AddDiscussion(r.stamp(), who, text)
 	if head != t {
-		board.Save(r.C.Board(), head)
+		r.save(head)
 		if inList := board.Find(tasks, head.ID); inList != nil {
 			inList.Discussion = head.Discussion
 		}
@@ -271,7 +272,7 @@ func (r *Runner) startLocked(ctx context.Context, t *board.Task, tasks []*board.
 	prompt, extra, resumed := r.promptLocked(t, tasks, role, eng)
 
 	t.Status = board.Doing
-	board.Save(r.C.Board(), t)
+	r.save(t)
 	r.attempts[t.ID]++
 	r.running[t.ID] = &RunInfo{TaskID: t.ID, Project: t.Project, Role: t.Role, Engine: engName, Title: t.Title, ReadOnly: readonly, Since: r.Now(), Kind: t.Kind, Resumed: resumed}
 	tctx, cancel := context.WithTimeout(ctx, limit)
@@ -381,7 +382,7 @@ func (r *Runner) finish(parent context.Context, id string, role *roster.Role, ou
 	if parent.Err() != nil {
 		t.Status = board.Todo
 		r.discussLocked(t, tasks, "office", "排程器停止，這個任務重新排入佇列")
-		board.Save(r.C.Board(), t)
+		r.save(t)
 		return
 	}
 	if t.Kind == board.KindChatReply {
@@ -395,7 +396,7 @@ func (r *Runner) finish(parent context.Context, id string, role *roster.Role, ou
 		if r.attempts[id] <= r.C.Cfg.Limits.RetryOnCrash {
 			t.Status = board.Todo
 			r.discussLocked(t, tasks, "office", why+"，自動重試")
-			board.Save(r.C.Board(), t)
+			r.save(t)
 			r.event(t, "retry", why)
 			return
 		}
@@ -496,13 +497,13 @@ func (r *Runner) finishResearchLocked(t *board.Task, tasks []*board.Task, rep *r
 		}
 		t.Status = board.Done
 		r.discussLocked(t, tasks, t.Role, "職務研究完成，已新增成員 "+t.Target)
-		board.Save(r.C.Board(), t)
+		r.save(t)
 		r.event(t, "role", "職務研究完成，已新增成員 "+t.Target)
 		return
 	}
 	t.Status = board.NeedsBoss
 	r.discussLocked(t, tasks, t.Role, "職務研究完成，待核准新增成員 "+t.Target)
-	board.Save(r.C.Board(), t)
+	r.save(t)
 	r.event(t, "role", "職務研究完成，待核准新增成員 "+t.Target)
 }
 
@@ -526,18 +527,18 @@ func applyLocked(c *company.Company, t *board.Task, tasks []*board.Task, res han
 	for _, line := range res.Discussion {
 		head.AddDiscussion(now, who, line)
 	}
-	board.Save(c.Board(), t)
+	saveTask(c, t)
 	if head != t {
 		if st, ok := res.Updates[head.ID]; ok {
 			head.Status = st
 			delete(res.Updates, head.ID)
 		}
-		board.Save(c.Board(), head)
+		saveTask(c, head)
 	}
 	for id, st := range res.Updates {
 		if other := board.Find(tasks, id); other != nil && other != t {
 			other.Status = st
-			board.Save(c.Board(), other)
+			saveTask(c, other)
 		}
 	}
 	for _, nt := range res.NewTasks {

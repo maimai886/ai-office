@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maimai886/ai-office/internal/atomicfile"
 	"github.com/maimai886/ai-office/internal/board"
 	"github.com/maimai886/ai-office/internal/front"
 )
@@ -134,28 +135,7 @@ func Finish(path string, end time.Time, result string, changed []string) error {
 	var b strings.Builder
 	b.WriteString(strings.TrimSuffix(front.Render(headerKeys, e.meta(), ""), "\n"))
 	b.WriteString(rest)
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".finish-*.tmp")
-	if err != nil {
-		return err
-	}
-	_, werr := tmp.WriteString(b.String())
-	cerr := tmp.Close()
-	if werr != nil || cerr != nil {
-		os.Remove(tmp.Name())
-		if werr != nil {
-			return werr
-		}
-		return cerr
-	}
-	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	return nil
+	return atomicfile.Write(path, []byte(b.String()), 0o644)
 }
 
 func entryFrom(header string) Entry {

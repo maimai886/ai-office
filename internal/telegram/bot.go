@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maimai886/ai-office/internal/atomicfile"
 	"github.com/maimai886/ai-office/internal/board"
 	"github.com/maimai886/ai-office/internal/chat"
 	"github.com/maimai886/ai-office/internal/company"
@@ -439,11 +440,7 @@ func writeAtomic(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return atomicfile.Write(path, data, 0o644)
 }
 
 func (b *Bot) loadMap() map[string]string {

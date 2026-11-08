@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/maimai886/ai-office/internal/atomicfile"
 	"github.com/maimai886/ai-office/internal/front"
 )
 
@@ -164,12 +165,11 @@ func Save(dir string, t *Task) error {
 		return err
 	}
 	path := fileFor(dir, t.ID)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(t.Render()), 0o644); err != nil {
+	if err := atomicfile.Write(path, []byte(t.Render()), 0o644); err != nil {
 		return err
 	}
 	t.Path = path
-	return os.Rename(tmp, path)
+	return nil
 }
 
 // createMu 讓同一個程式裡同時建立任務時一個一個來。

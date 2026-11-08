@@ -197,6 +197,6 @@ func (r *Runner) finishChatLocked(t *board.Task, role *roster.Role, out string) 
 		r.Say("system", role.Title+"沒有回應", t.ChatMsg, "", chat.KindSystem)
 		t.Status, t.Report = board.Failed, "沒有回覆區塊。\n\n最後的輸出：\n"+report.Tail(out, 50)
 	}
-	board.Save(r.C.Board(), t)
+	r.save(t)
 	r.event(t, t.Status, t.Title)
 }
