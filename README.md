@@ -44,7 +44,7 @@ go install github.com/maimai886/ai-office/cmd/office@latest
 ```bash
 office init                                   # 建立公司資料夾（預設 ~/ai-company）
 office project add ~/code/shop --name shop     # 登記專案
-office run                                     # 開工，辦公室網頁在 http://127.0.0.1:8790
+office run                                     # 開工，辦公室網頁在 http://127.0.0.1:8790，日文介面加 ?lang=ja
 ```
 
 另開一個終端機，在公司資料夾開 AI 對話，這個對話就是 CEO：

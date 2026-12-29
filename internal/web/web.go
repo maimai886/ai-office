@@ -322,7 +322,20 @@ func Handler(c *company.Company, d Deps) http.Handler {
 	}
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(assets.FS, "web")
-	mux.Handle("/", http.FileServer(http.FS(static)))
+	files := http.FileServer(http.FS(static))
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" && r.URL.Query().Get("lang") == "ja" {
+			page, err := localized(static, "ja")
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Write(page)
+			return
+		}
+		files.ServeHTTP(w, r)
+	})
 	fail := func(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	}
